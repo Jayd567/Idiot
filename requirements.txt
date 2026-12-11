@@ -1,0 +1,18 @@
+# Core
+discord.py==2.7.1
+anthropic>=0.40.0
+python-dotenv>=1.0.1
+aiohttp>=3.9.0
+Pillow>=10.0.0
+redis>=5.0.0
+
+# Voice
+faster-whisper>=1.0.0
+PyNaCl>=1.5.0
+edge-tts>=6.1.0
+git+https://github.com/imayhaveborkedit/discord-ext-voice-recv.git
+
+# Moderation. The bot still runs without these.
+google-genai>=1.0.0
+# Spots off-topic messages and raids. Downloads an ~80MB model on first use.
+sentence-transformers>=3.0.0
