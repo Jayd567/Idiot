@@ -6,9 +6,14 @@ import math
 import random
 
 from idiot.features.economy import atomic as economy_atomic  # reuses economy's Redis client + lock model, not a second connection
+from idiot.features.economy import price_impact
 
-from .config import CRYPTO_COINS, INDEX_SYMBOL, INDEX_START_VALUE, PRICE_FLOOR, PRICE_HISTORY_LENGTH
+from .config import (
+    CRYPTO_COINS, HOURLY_IMPACT_LIMIT, INDEX_SYMBOL, INDEX_START_VALUE, PRICE_FLOOR,
+    PRICE_HISTORY_LENGTH, PRESSURE_HALF_LIFE_SECONDS, PRICE_TICK_INTERVAL_SECONDS,
+)
 
+MARKET = "crypto"
 INIT_FLAG_KEY = "crypto:initialized"
 DIVISOR_KEY = "crypto:divisor"
 
@@ -52,7 +57,8 @@ async def ensure_initialized(redis_client) -> None:
 async def get_coin_price(redis_client, symbol: str) -> float | None:
     if symbol not in CRYPTO_COINS:
         return None
-    return await _get_float(redis_client, _price_key(symbol), CRYPTO_COINS[symbol].start_price)
+    base = await _get_float(redis_client, _price_key(symbol), CRYPTO_COINS[symbol].start_price)
+    return base * await price_impact.multiplier(redis_client, MARKET, symbol)
 
 
 async def get_all_coin_prices(redis_client) -> dict[str, float]:
@@ -90,6 +96,31 @@ async def get_price(redis_client, symbol: str) -> float | None:
     return await get_coin_price(redis_client, symbol)
 
 
+def trade_locks(symbol: str):
+    """Holds the price of everything a trade in `symbol` would move."""
+    symbols = CRYPTO_COINS if symbol == INDEX_SYMBOL else [symbol]
+    return price_impact.hold_locks(_price_key(s) for s in symbols)
+
+
+async def get_trade_legs(redis_client, user_id: int, symbol: str, side: str) -> list[price_impact.Leg]:
+    """One unit of the index is a fixed basket of all five coins."""
+    if symbol == INDEX_SYMBOL:
+        divisor = await get_divisor(redis_client)
+        basket = {s: coin.circulating_supply / divisor for s, coin in CRYPTO_COINS.items()}
+    else:
+        basket = {symbol: 1.0}
+    return [
+        price_impact.Leg(
+            symbol=s,
+            per_unit=per_unit,
+            price=await get_coin_price(redis_client, s),
+            depth=CRYPTO_COINS[s].depth,
+            room=await price_impact.room_left(redis_client, MARKET, user_id, s, side, HOURLY_IMPACT_LIMIT),
+        )
+        for s, per_unit in basket.items()
+    ]
+
+
 async def _tick_one(redis_client, symbol: str, coin) -> None:
     key = _price_key(symbol)
     async with economy_atomic.lock_for(key):
@@ -104,6 +135,9 @@ async def _tick_one(redis_client, symbol: str, coin) -> None:
         shock = random.gauss(0, coin.volatility)
         new_price = max(PRICE_FLOOR, price * math.exp(shock))
         await redis_client.set(key, str(new_price))
+        await price_impact.fade(
+            redis_client, MARKET, symbol, PRICE_TICK_INTERVAL_SECONDS, PRESSURE_HALF_LIFE_SECONDS
+        )
 
 
 async def tick_prices(redis_client) -> None:

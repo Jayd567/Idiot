@@ -7,13 +7,15 @@ import math
 import random
 
 from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy import price_impact
 
 from . import lifecycle
 from .config import (
     PRICE_FLOOR, RUG_PULL_CHANCE, PUMP_DUMP_CHANCE, PUMP_MULTIPLIER_MIN,
     PUMP_MULTIPLIER_MAX, WASH_TRADING_CHANCE, WASH_TRADING_BIAS,
     SLIPPAGE_THRESHOLD, SLIPPAGE_MIN_FEE_PCT, SLIPPAGE_MAX_FEE_PCT,
-    SLIPPAGE_FEE_SCALE_RANGE, INDEX_SYMBOL,
+    SLIPPAGE_FEE_SCALE_RANGE, INDEX_SYMBOL, MARKET_DEPTH, HOURLY_IMPACT_LIMIT,
+    PRESSURE_HALF_LIFE_SECONDS, PRICE_TICK_INTERVAL_SECONDS,
 )
 
 DIVISOR_KEY = "meme:divisor"
@@ -43,7 +45,31 @@ async def get_coin_price(redis_client, symbol: str) -> float | None:
     coin = await lifecycle.load_coin(redis_client, symbol)
     if coin is None:
         return None
-    return await _get_float(redis_client, _price_key(symbol))
+    return await _market_price(redis_client, coin)
+
+
+async def _market_price(redis_client, coin: "lifecycle.CoinRecord") -> float:
+    default = coin.start_price if coin.state == "live" else 0.0  # queued coins have no price yet
+    base = await _get_float(redis_client, _price_key(coin.symbol), default)
+    return base * await price_impact.multiplier(redis_client, lifecycle.MARKET, coin.symbol)
+
+
+def trade_lock(symbol: str):
+    return economy_atomic.lock_for(_price_key(symbol))
+
+
+async def get_trade_legs(redis_client, user_id: int, symbol: str, side: str) -> list[price_impact.Leg]:
+    return [
+        price_impact.Leg(
+            symbol=symbol,
+            per_unit=1.0,
+            price=await get_coin_price(redis_client, symbol),
+            depth=MARKET_DEPTH,
+            room=await price_impact.room_left(
+                redis_client, lifecycle.MARKET, user_id, symbol, side, HOURLY_IMPACT_LIMIT
+            ),
+        )
+    ]
 
 
 async def get_last_move(redis_client, symbol: str) -> float:
@@ -79,7 +105,7 @@ async def _rebase_divisor_after_roster_change(redis_client) -> None:
         last_index_value = 1.0
     total_market_cap = 0.0
     for coin in roster:
-        price = await _get_float(redis_client, _price_key(coin.symbol), coin.start_price)
+        price = await _market_price(redis_client, coin)
         total_market_cap += get_market_cap(coin, price)
     divisor = total_market_cap / last_index_value
     await redis_client.set(DIVISOR_KEY, str(divisor))
@@ -92,7 +118,7 @@ async def get_index_price(redis_client) -> float:
 
     total_market_cap = 0.0
     for coin in roster:
-        price = await _get_float(redis_client, _price_key(coin.symbol), coin.start_price)
+        price = await _market_price(redis_client, coin)
         total_market_cap += get_market_cap(coin, price)
 
     divisor = await _get_float(redis_client, DIVISOR_KEY, 0.0)
@@ -146,6 +172,10 @@ async def _tick_one_coin(redis_client, coin: "lifecycle.CoinRecord") -> None:
             await redis_client.set(price_key, str(new_price))
             await redis_client.set(_last_move_key(symbol), str((new_price - price) / price if price else 0.0))
             should_crash = False
+
+        await price_impact.fade(
+            redis_client, lifecycle.MARKET, symbol, PRICE_TICK_INTERVAL_SECONDS, PRESSURE_HALF_LIFE_SECONDS
+        )
 
     if should_crash:
         await lifecycle.crash_coin(redis_client, symbol)

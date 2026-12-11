@@ -1,0 +1,70 @@
+"""Just enough of redis.asyncio, in memory, to test the economy offline."""
+
+
+class FakeRedis:
+    def __init__(self):
+        self.data = {}
+
+    async def get(self, key):
+        value = self.data.get(key)
+        return None if value is None else str(value).encode()
+
+    async def set(self, key, value):
+        self.data[key] = value
+
+    async def setnx(self, key, value):
+        if key in self.data:
+            return False
+        self.data[key] = value
+        return True
+
+    async def incrby(self, key, amount):
+        self.data[key] = int(self.data.get(key, 0)) + amount
+
+    async def incrbyfloat(self, key, amount):
+        self.data[key] = float(self.data.get(key, 0)) + amount
+
+    async def expire(self, key, seconds):
+        pass
+
+    async def exists(self, key):
+        return key in self.data
+
+    async def delete(self, key):
+        self.data.pop(key, None)
+
+    async def getdel(self, key):
+        return self.data.pop(key, None)
+
+    async def hset(self, key, mapping):
+        self.data.setdefault(key, {}).update(mapping)
+
+    async def hgetall(self, key):
+        return dict(self.data.get(key, {}))
+
+    async def sadd(self, key, member):
+        self.data.setdefault(key, set()).add(member)
+
+    async def srem(self, key, member):
+        self.data.get(key, set()).discard(member)
+
+    async def smembers(self, key):
+        return set(self.data.get(key, set()))
+
+    async def sismember(self, key, member):
+        return member in self.data.get(key, set())
+
+    async def scard(self, key):
+        return len(self.data.get(key, set()))
+
+    async def zadd(self, key, mapping):
+        self.data.setdefault(key, {}).update(mapping)
+
+    async def zrem(self, key, member):
+        self.data.get(key, {}).pop(member, None)
+
+    async def rpush(self, key, value):
+        self.data.setdefault(key, []).append(value)
+
+    async def ltrim(self, key, start, stop):
+        pass

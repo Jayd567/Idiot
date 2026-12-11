@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 
 from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy import price_impact
 
 from . import names
 from .config import (
@@ -18,6 +19,7 @@ from .config import (
     MONTHLY_RESET_INTERVAL_SECONDS, PRICE_FLOOR,
 )
 
+MARKET = "meme"
 ROSTER_KEY = "meme:roster"          # Redis set of live symbols
 QUEUE_KEY = "meme:queue"            # Redis set of queued symbols
 INIT_FLAG_KEY = "meme:initialized"
@@ -162,6 +164,7 @@ async def crash_coin(redis_client, symbol: str) -> CoinRecord:
         await redis_client.set(_price_key(symbol), str(PRICE_FLOOR))
         await redis_client.srem(ROSTER_KEY, symbol)
         await redis_client.delete(_pending_dump_key(symbol))
+        await price_impact.clear(redis_client, MARKET, symbol)
     await roll_new_coin(redis_client)
     return coin
 
@@ -214,6 +217,8 @@ async def maybe_monthly_reset(redis_client) -> bool:
         await save_coin(redis_client, coin)
         await redis_client.srem(ROSTER_KEY, coin.symbol)
         await redis_client.delete(_pending_dump_key(coin.symbol))
+        # Otherwise you could pump a coin now and sell at that price forever.
+        await price_impact.clear(redis_client, MARKET, coin.symbol)
     for _ in range(ROSTER_SIZE):
         await roll_new_coin(redis_client)
     await redis_client.set(LAST_MONTHLY_RESET_KEY, str(time.time()))

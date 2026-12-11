@@ -16,6 +16,7 @@ import random
 from dataclasses import dataclass
 
 from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy import price_impact
 from idiot.features.economy import wallet as economy_wallet
 from idiot.features.economy import treasury as economy_treasury
 from idiot.features.economy import taxes as economy_taxes
@@ -77,6 +78,10 @@ class TradeResult:
     coins: int = 0
     fee_coins: int = 0
     used_priority_gas: bool = False
+    old_price: float = 0.0
+    new_price: float = 0.0
+    max_coins: int = 0  # on a refused buy, the most that would be allowed
+    limited: bool = False  # a sell that was cut short by the hourly limit
 
 
 async def _volatility_gate(redis_client, symbol: str, priority_gas: bool) -> tuple[bool, float, bool]:
@@ -98,87 +103,99 @@ async def _volatility_gate(redis_client, symbol: str, priority_gas: bool) -> tup
 
 
 async def buy(redis_client, user_id: int, guild_id: int, symbol: str, coins_to_spend: int, priority_gas: bool = False) -> TradeResult:
-    if symbol == INDEX_SYMBOL:
+    if symbol == INDEX_SYMBOL or await lifecycle.load_coin(redis_client, symbol) is None:
         return TradeResult(outcome="unknown_symbol")
-    coin = await lifecycle.load_coin(redis_client, symbol)
-    if coin is None:
-        return TradeResult(outcome="unknown_symbol")
-    if coin.state != "live":
-        return TradeResult(outcome="not_live", symbol=symbol)
-    if coins_to_spend <= 0:
-        return TradeResult(outcome="insufficient_funds", symbol=symbol)
 
-    should_abort, fee_pct, used_priority_gas = await _volatility_gate(redis_client, symbol, priority_gas)
-    if should_abort:
-        return TradeResult(outcome="network_congestion", symbol=symbol)
+    async with prices.trade_lock(symbol):
+        coin = await lifecycle.load_coin(redis_client, symbol)
+        if coin.state != "live":
+            return TradeResult(outcome="not_live", symbol=symbol)
+        if coins_to_spend <= 0:
+            return TradeResult(outcome="insufficient_funds", symbol=symbol)
 
-    price = await prices.get_coin_price(redis_client, symbol)
+        should_abort, fee_pct, used_priority_gas = await _volatility_gate(redis_client, symbol, priority_gas)
+        if should_abort:
+            return TradeResult(outcome="network_congestion", symbol=symbol)
 
-    debited = await economy_wallet.debit_wallet(redis_client, user_id, coins_to_spend)
-    if not debited:
-        return TradeResult(outcome="insufficient_funds", symbol=symbol, price=price)
+        fee_coins = int(round(coins_to_spend * fee_pct))
+        spendable = max(0, coins_to_spend - fee_coins)
 
-    await economy_treasury.deposit_to_treasury(redis_client, coins_to_spend)
+        old_price = await prices.get_coin_price(redis_client, symbol)
+        legs = await prices.get_trade_legs(redis_client, user_id, symbol, "buy")
+        max_coins = int(price_impact.trade_value(legs, price_impact.max_units(legs, "buy"), "buy"))
+        if spendable > max_coins:
+            return TradeResult(outcome="impact_limit", symbol=symbol, max_coins=max_coins)
 
-    fee_coins = int(round(coins_to_spend * fee_pct))
-    spendable = max(0, coins_to_spend - fee_coins)
-    units_bought = spendable / price if price else 0.0
-    await _adjust_holding(redis_client, user_id, symbol, units_bought)
+        if not await economy_wallet.debit_wallet(redis_client, user_id, coins_to_spend):
+            return TradeResult(outcome="insufficient_funds", symbol=symbol)
+        await economy_treasury.deposit_to_treasury(redis_client, coins_to_spend)
+
+        units = price_impact.units_for_coins(legs, spendable)
+        await _adjust_holding(redis_client, user_id, symbol, units)
+        await price_impact.apply_trade(redis_client, lifecycle.MARKET, user_id, legs, units, "buy")
+        new_price = await prices.get_coin_price(redis_client, symbol)
 
     return TradeResult(
-        outcome="success", symbol=symbol, price=price, units=units_bought,
+        outcome="success", symbol=symbol, price=spendable / units if units else old_price, units=units,
         coins=coins_to_spend, fee_coins=fee_coins, used_priority_gas=used_priority_gas,
+        old_price=old_price, new_price=new_price,
     )
 
 
 async def sell(redis_client, user_id: int, guild_id: int, symbol: str, units_to_sell: float, priority_gas: bool = False) -> TradeResult:
-    if symbol == INDEX_SYMBOL:
+    if symbol == INDEX_SYMBOL or await lifecycle.load_coin(redis_client, symbol) is None:
         return TradeResult(outcome="unknown_symbol")
-    coin = await lifecycle.load_coin(redis_client, symbol)
-    if coin is None:
-        return TradeResult(outcome="unknown_symbol")
-    if coin.state == "queued":
-        return TradeResult(outcome="not_live", symbol=symbol)
-    if units_to_sell <= 0:
-        return TradeResult(outcome="no_holdings", symbol=symbol)
 
-    held = await get_holding(redis_client, user_id, symbol)
-    if held <= 0:
-        return TradeResult(outcome="no_holdings", symbol=symbol)
+    async with prices.trade_lock(symbol):
+        coin = await lifecycle.load_coin(redis_client, symbol)
+        if coin.state == "queued":
+            return TradeResult(outcome="not_live", symbol=symbol)
+        if units_to_sell <= 0:
+            return TradeResult(outcome="no_holdings", symbol=symbol)
 
-    if coin.honeypot:
-        return TradeResult(outcome="honeypot", symbol=symbol)
+        held = await get_holding(redis_client, user_id, symbol)
+        if held <= 0:
+            return TradeResult(outcome="no_holdings", symbol=symbol)
 
-    should_abort, fee_pct, used_priority_gas = await _volatility_gate(redis_client, symbol, priority_gas)
-    if should_abort:
-        return TradeResult(outcome="network_congestion", symbol=symbol)
+        if coin.honeypot:
+            return TradeResult(outcome="honeypot", symbol=symbol)
 
-    actual_units = min(units_to_sell, held)
-    await _adjust_holding(redis_client, user_id, symbol, -actual_units)
+        should_abort, fee_pct, used_priority_gas = await _volatility_gate(redis_client, symbol, priority_gas)
+        if should_abort:
+            return TradeResult(outcome="network_congestion", symbol=symbol)
 
-    price = await prices.get_coin_price(redis_client, symbol)
-    gross = int(round(actual_units * price))
+        wanted = units = min(units_to_sell, held)
+        old_price = await prices.get_coin_price(redis_client, symbol)
+        if coin.state == "live":
+            legs = await prices.get_trade_legs(redis_client, user_id, symbol, "sell")
+            units = min(wanted, price_impact.max_units(legs, "sell"))
+            proceeds = price_impact.trade_value(legs, units, "sell")
+            if units < wanted and proceeds < 1:
+                return TradeResult(outcome="impact_limit", symbol=symbol)
+            await price_impact.apply_trade(redis_client, lifecycle.MARKET, user_id, legs, units, "sell")
+        else:
+            # A dead coin's price is frozen, so nothing would ever bring it
+            # back up for whoever sells next.
+            proceeds = units * old_price
+        await _adjust_holding(redis_client, user_id, symbol, -units)
+        new_price = await prices.get_coin_price(redis_client, symbol)
 
-    if gross <= 0:
-        return TradeResult(outcome="success", symbol=symbol, price=price, units=actual_units, coins=0)
-
-    fee_coins = int(round(gross * fee_pct))
-    payout_gross = max(0, gross - fee_coins)
-
-    available = await economy_treasury.get_treasury_balance(redis_client)
-    payable = min(payout_gross, max(0, available))
-    net = 0
-    if payable > 0 and await economy_treasury.withdraw_from_treasury(redis_client, payable):
-        net, tax = await economy_taxes.apply_tax(redis_client, user_id, payable)
-        if tax:
-            await economy_treasury.deposit_to_treasury(redis_client, tax)
-        await economy_wallet.credit_wallet(redis_client, user_id, net)
-    if fee_coins > 0:
-        await economy_treasury.deposit_to_treasury(redis_client, fee_coins)
+        gross = int(proceeds)  # rounded down so a round trip can't gain a coin
+        # The fee is simply never paid out, so it stays in the treasury.
+        fee_coins = int(round(gross * fee_pct))
+        available = await economy_treasury.get_treasury_balance(redis_client)
+        payable = min(gross - fee_coins, max(0, available))
+        net = 0
+        if payable > 0 and await economy_treasury.withdraw_from_treasury(redis_client, payable):
+            net, tax = await economy_taxes.apply_tax(redis_client, user_id, payable)
+            if tax:
+                await economy_treasury.deposit_to_treasury(redis_client, tax)
+            await economy_wallet.credit_wallet(redis_client, user_id, net)
 
     return TradeResult(
-        outcome="success", symbol=symbol, price=price, units=actual_units,
+        outcome="success", symbol=symbol, price=proceeds / units, units=units,
         coins=net, fee_coins=fee_coins, used_priority_gas=used_priority_gas,
+        old_price=old_price, new_price=new_price, limited=units < wanted,
     )
 
 

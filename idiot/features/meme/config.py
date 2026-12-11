@@ -3,6 +3,7 @@ vars -- same convention as crypto/config.py. The prefix/suffix name lists
 are structural (retune directly in this file, not via env), same
 reasoning as crypto/config.py's CRYPTO_COINS.
 """
+import math
 import os
 
 
@@ -57,6 +58,14 @@ PUMP_MULTIPLIER_MIN = _float_env("MEME_PUMP_MULTIPLIER_MIN", 1.5)
 PUMP_MULTIPLIER_MAX = _float_env("MEME_PUMP_MULTIPLIER_MAX", 3.0)
 WASH_TRADING_CHANCE = _float_env("MEME_WASH_TRADING_CHANCE", 0.05)
 WASH_TRADING_BIAS = _float_env("MEME_WASH_TRADING_BIAS", 0.15)  # extra one-directional shock magnitude
+
+# --- Supply and demand (see economy/price_impact.py) ---------------------
+
+# Coins of trading it takes to move a price by a factor of e.
+MARKET_DEPTH = _int_env("MEME_MARKET_DEPTH", 250_000)
+PRESSURE_HALF_LIFE_SECONDS = _int_env("MEME_PRESSURE_HALF_LIFE_SECONDS", 30 * 60)
+# How far one player can push one coin per hour: 3 = triple it (or back down).
+HOURLY_IMPACT_LIMIT = math.log(_float_env("MEME_HOURLY_IMPACT_LIMIT", 3.0))
 
 # --- Slippage / priority gas ---------------------------------------------
 

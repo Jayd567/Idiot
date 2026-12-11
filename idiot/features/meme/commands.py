@@ -15,6 +15,7 @@ import discord
 from discord import app_commands
 
 from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy import price_impact
 from . import lifecycle, prices, portfolio
 from .config import (
     INDEX_SYMBOL, INDEX_NAME, MIN_TRADE_COINS, MAX_TRADE_COINS,
@@ -162,7 +163,7 @@ class MemeGroup(app_commands.Group):
         index_price = await prices.get_index_price(redis_client)
         embed = discord.Embed(title="🐸 Meme coin prices", description="\n".join(lines), color=discord.Color.blurple())
         embed.add_field(name=INDEX_NAME, value=f"**{_format_price(index_price)}**", inline=False)
-        embed.set_footer(text=f"Prices move every ~{PRICE_TICK_INTERVAL_SECONDS} sec. ⚠️ = moved 20%+ last tick (slippage fee applies).")
+        embed.set_footer(text=f"Prices move every ~{PRICE_TICK_INTERVAL_SECONDS} sec and whenever someone trades. ⚠️ = moved 20%+ last tick (slippage fee applies).")
         await interaction.followup.send(embed=embed)
 
     @app_commands.command(name="buy", description=f"Buy a live meme coin with coins ({MIN_TRADE_COINS:,}-{MAX_TRADE_COINS:,})")
@@ -187,6 +188,11 @@ class MemeGroup(app_commands.Group):
         if result.outcome == "unknown_symbol":
             await interaction.followup.send(f"No live coin called `{symbol}`.")
             return
+        if result.outcome == "impact_limit":
+            await interaction.followup.send(
+                f"That would move the price too much. You can spend up to **{result.max_coins:,}** more coins on it this hour."
+            )
+            return
         if result.outcome == "not_live":
             await interaction.followup.send(f"`{symbol}` isn't live yet — check `/meme launchpad view`.")
             return
@@ -201,8 +207,14 @@ class MemeGroup(app_commands.Group):
         gas_note = " ⛽ priority gas used" if result.used_priority_gas else ""
         await interaction.followup.send(
             f"✅ Bought **{result.units:,.6f} {symbol}** at **{_format_price(result.price)}** coins each, "
-            f"for **{result.coins:,}** coins total.{fee_note}{gas_note}"
+            f"for **{result.coins:,}** coins total. Price: {_format_price(result.old_price)} → {_format_price(result.new_price)}.{fee_note}{gas_note}"
         )
+
+        alert = price_impact.whale_alert(
+            interaction.user.display_name, symbol, result.coins, result.old_price, result.new_price
+        )
+        if alert:
+            await interaction.followup.send(alert, allowed_mentions=discord.AllowedMentions.none())
 
     @app_commands.command(name="sell", description="Sell a meme coin you hold back for coins")
     @app_commands.describe(symbol="What to sell", units="How many units to sell (selling more than you hold sells it all)", priority_gas="Pay extra to skip failure risk during high volatility")
@@ -238,6 +250,10 @@ class MemeGroup(app_commands.Group):
         if result.outcome == "network_congestion":
             await interaction.followup.send(NETWORK_CONGESTION_MESSAGE)
             return
+        if result.outcome == "impact_limit":
+            await interaction.followup.send("You've already dumped as much of that as you can this hour. Try again next hour.")
+            return
+        limit_note = " You hit the hourly limit, so that's all you can sell for now." if result.limited else ""
         if result.coins <= 0:
             await interaction.followup.send(f"Sold **{result.units:,.6f} {symbol}**, but the treasury couldn't cover a payout right now.")
             return
@@ -246,8 +262,14 @@ class MemeGroup(app_commands.Group):
         gas_note = " ⛽ priority gas used" if result.used_priority_gas else ""
         await interaction.followup.send(
             f"💰 Sold **{result.units:,.6f} {symbol}** at **{_format_price(result.price)}** coins each, "
-            f"for **{result.coins:,}** coins.{fee_note}{gas_note}"
+            f"for **{result.coins:,}** coins. Price: {_format_price(result.old_price)} → {_format_price(result.new_price)}.{fee_note}{gas_note}{limit_note}"
         )
+
+        alert = price_impact.whale_alert(
+            interaction.user.display_name, symbol, int(result.units * result.price), result.old_price, result.new_price
+        )
+        if alert:
+            await interaction.followup.send(alert, allowed_mentions=discord.AllowedMentions.none())
 
     @app_commands.command(name="portfolio", description="See what meme coins you currently hold")
     async def portfolio_cmd(self, interaction: discord.Interaction):

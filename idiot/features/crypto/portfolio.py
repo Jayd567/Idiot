@@ -15,6 +15,7 @@ happened to move, so it's never scaled by the dynamic economy scalar.
 from dataclasses import dataclass
 
 from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy import price_impact
 from idiot.features.economy import wallet as economy_wallet
 from idiot.features.economy import treasury as economy_treasury
 from idiot.features.economy import taxes as economy_taxes
@@ -65,11 +66,15 @@ async def _adjust_holding(redis_client, user_id: int, symbol: str, delta: float)
 
 @dataclass
 class TradeResult:
-    outcome: str  # "unknown_symbol", "insufficient_funds", "no_holdings", "success"
+    outcome: str  # "unknown_symbol", "insufficient_funds", "no_holdings", "impact_limit", "success"
     symbol: str = ""
-    price: float = 0.0
+    price: float = 0.0  # average price per unit
     units: float = 0.0
     coins: int = 0  # coins spent (buy) or net coins received (sell)
+    old_price: float = 0.0
+    new_price: float = 0.0
+    max_coins: int = 0  # on a refused buy, the most that would be allowed
+    limited: bool = False  # a sell that was cut short by the hourly limit
 
 
 async def buy(redis_client, user_id: int, guild_id: int, symbol: str, coins_to_spend: int) -> TradeResult:
@@ -78,18 +83,26 @@ async def buy(redis_client, user_id: int, guild_id: int, symbol: str, coins_to_s
     if coins_to_spend <= 0:
         return TradeResult(outcome="insufficient_funds", symbol=symbol)
 
-    price = await prices.get_price(redis_client, symbol)
+    async with prices.trade_locks(symbol):
+        old_price = await prices.get_price(redis_client, symbol)
+        legs = await prices.get_trade_legs(redis_client, user_id, symbol, "buy")
+        max_coins = int(price_impact.trade_value(legs, price_impact.max_units(legs, "buy"), "buy"))
+        if coins_to_spend > max_coins:
+            return TradeResult(outcome="impact_limit", symbol=symbol, max_coins=max_coins)
 
-    debited = await economy_wallet.debit_wallet(redis_client, user_id, coins_to_spend)
-    if not debited:
-        return TradeResult(outcome="insufficient_funds", symbol=symbol, price=price)
+        if not await economy_wallet.debit_wallet(redis_client, user_id, coins_to_spend):
+            return TradeResult(outcome="insufficient_funds", symbol=symbol)
+        await economy_treasury.deposit_to_treasury(redis_client, coins_to_spend)
 
-    await economy_treasury.deposit_to_treasury(redis_client, coins_to_spend)
+        units = price_impact.units_for_coins(legs, coins_to_spend)
+        await _adjust_holding(redis_client, user_id, symbol, units)
+        await price_impact.apply_trade(redis_client, prices.MARKET, user_id, legs, units, "buy")
+        new_price = await prices.get_price(redis_client, symbol)
 
-    units_bought = coins_to_spend / price
-    await _adjust_holding(redis_client, user_id, symbol, units_bought)
-
-    return TradeResult(outcome="success", symbol=symbol, price=price, units=units_bought, coins=coins_to_spend)
+    return TradeResult(
+        outcome="success", symbol=symbol, price=coins_to_spend / units, units=units,
+        coins=coins_to_spend, old_price=old_price, new_price=new_price,
+    )
 
 
 async def sell(redis_client, user_id: int, guild_id: int, symbol: str, units_to_sell: float) -> TradeResult:
@@ -98,30 +111,35 @@ async def sell(redis_client, user_id: int, guild_id: int, symbol: str, units_to_
     if units_to_sell <= 0:
         return TradeResult(outcome="no_holdings", symbol=symbol)
 
-    held = await get_holding(redis_client, user_id, symbol)
-    if held <= 0:
-        return TradeResult(outcome="no_holdings", symbol=symbol)
+    async with prices.trade_locks(symbol):
+        held = await get_holding(redis_client, user_id, symbol)
+        if held <= 0:
+            return TradeResult(outcome="no_holdings", symbol=symbol)
 
-    # Selling more than you hold just sells everything you have, rather
-    # than erroring out -- the same "cap, don't reject" spirit as
-    # gambling/wagering.py's pay_winnings capping to what the treasury
-    # can afford.
-    actual_units = min(units_to_sell, held)
-    await _adjust_holding(redis_client, user_id, symbol, -actual_units)
+        # Asking for too much sells as much as possible rather than failing.
+        wanted = min(units_to_sell, held)
+        old_price = await prices.get_price(redis_client, symbol)
+        legs = await prices.get_trade_legs(redis_client, user_id, symbol, "sell")
+        units = min(wanted, price_impact.max_units(legs, "sell"))
+        proceeds = price_impact.trade_value(legs, units, "sell")
+        if units < wanted and proceeds < 1:
+            return TradeResult(outcome="impact_limit", symbol=symbol)
 
-    price = await prices.get_price(redis_client, symbol)
-    gross = int(round(actual_units * price))
+        await _adjust_holding(redis_client, user_id, symbol, -units)
+        await price_impact.apply_trade(redis_client, prices.MARKET, user_id, legs, units, "sell")
+        new_price = await prices.get_price(redis_client, symbol)
 
-    if gross <= 0:
-        return TradeResult(outcome="success", symbol=symbol, price=price, units=actual_units, coins=0)
+        gross = int(proceeds)  # rounded down so a round trip can't gain a coin
+        available = await economy_treasury.get_treasury_balance(redis_client)
+        payable = min(gross, max(0, available))
+        net = 0
+        if payable > 0 and await economy_treasury.withdraw_from_treasury(redis_client, payable):
+            net, tax = await economy_taxes.apply_tax(redis_client, user_id, payable)
+            if tax:
+                await economy_treasury.deposit_to_treasury(redis_client, tax)
+            await economy_wallet.credit_wallet(redis_client, user_id, net)
 
-    available = await economy_treasury.get_treasury_balance(redis_client)
-    payable = min(gross, max(0, available))
-    net = 0
-    if payable > 0 and await economy_treasury.withdraw_from_treasury(redis_client, payable):
-        net, tax = await economy_taxes.apply_tax(redis_client, user_id, payable)
-        if tax:
-            await economy_treasury.deposit_to_treasury(redis_client, tax)
-        await economy_wallet.credit_wallet(redis_client, user_id, net)
-
-    return TradeResult(outcome="success", symbol=symbol, price=price, units=actual_units, coins=net)
+    return TradeResult(
+        outcome="success", symbol=symbol, price=proceeds / units, units=units, coins=net,
+        old_price=old_price, new_price=new_price, limited=units < wanted,
+    )

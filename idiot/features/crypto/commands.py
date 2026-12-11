@@ -11,6 +11,7 @@ import discord
 from discord import app_commands
 
 from idiot.features.economy import atomic as economy_atomic  # reuses economy's Redis client, not a second connection
+from idiot.features.economy import price_impact
 from . import graph, prices, portfolio
 from .config import CRYPTO_COINS, INDEX_SYMBOL, INDEX_NAME, MIN_TRADE_COINS, MAX_TRADE_COINS, PRICE_TICK_INTERVAL_SECONDS
 
@@ -78,7 +79,7 @@ class CryptoGroup(app_commands.Group):
             lines.append(f"**{coin.name}** — {_format_price(cp)} coins _(market cap {market_cap:,.0f})_")
         embed = discord.Embed(title="📈 Crypto prices", description="\n".join(lines), color=discord.Color.blurple())
         embed.add_field(name=INDEX_NAME, value=f"**{_format_price(index_price)}**", inline=False)
-        embed.set_footer(text=f"Prices move every ~{PRICE_TICK_INTERVAL_SECONDS // 60} min. S&P 500 = (sum of coin market caps) / divisor.")
+        embed.set_footer(text=f"Prices move every ~{PRICE_TICK_INTERVAL_SECONDS // 60} min and whenever someone trades. S&P 500 = (sum of coin market caps) / divisor.")
         await interaction.followup.send(embed=embed)
 
     # --- /crypto graph -----------------------------------------------------
@@ -131,13 +132,24 @@ class CryptoGroup(app_commands.Group):
         await prices.ensure_initialized(redis_client)
 
         result = await portfolio.buy(redis_client, interaction.user.id, interaction.guild.id, symbol.value, amount)
+        if result.outcome == "impact_limit":
+            await interaction.followup.send(
+                f"That would move the price too much. You can spend up to **{result.max_coins:,}** more coins on it this hour."
+            )
+            return
         if result.outcome == "insufficient_funds":
             await interaction.followup.send(f"You don't have {amount:,} coins to spend.")
             return
         await interaction.followup.send(
             f"✅ Bought **{result.units:,.6f} {_display_name(symbol.value)}** at "
-            f"**{_format_price(result.price)}** coins each, for **{result.coins:,}** coins total."
+            f"**{_format_price(result.price)}** coins each, for **{result.coins:,}** coins total. Price: {_format_price(result.old_price)} → {_format_price(result.new_price)}."
         )
+
+        alert = price_impact.whale_alert(
+            interaction.user.display_name, _display_name(symbol.value), result.coins, result.old_price, result.new_price
+        )
+        if alert:
+            await interaction.followup.send(alert, allowed_mentions=discord.AllowedMentions.none())
 
     # --- /crypto sell --------------------------------------------------------
 
@@ -163,6 +175,10 @@ class CryptoGroup(app_commands.Group):
         if result.outcome == "no_holdings":
             await interaction.followup.send(f"You don't hold any {_display_name(symbol.value)} to sell.")
             return
+        if result.outcome == "impact_limit":
+            await interaction.followup.send("You've already dumped as much of that as you can this hour. Try again next hour.")
+            return
+        limit_note = " You hit the hourly limit, so that's all you can sell for now." if result.limited else ""
         if result.coins <= 0:
             await interaction.followup.send(
                 f"Sold **{result.units:,.6f} {_display_name(symbol.value)}**, but the treasury couldn't cover a payout right now."
@@ -170,8 +186,14 @@ class CryptoGroup(app_commands.Group):
             return
         await interaction.followup.send(
             f"💰 Sold **{result.units:,.6f} {_display_name(symbol.value)}** at "
-            f"**{_format_price(result.price)}** coins each, for **{result.coins:,}** coins."
+            f"**{_format_price(result.price)}** coins each, for **{result.coins:,}** coins. Price: {_format_price(result.old_price)} → {_format_price(result.new_price)}.{limit_note}"
         )
+
+        alert = price_impact.whale_alert(
+            interaction.user.display_name, _display_name(symbol.value), int(result.units * result.price), result.old_price, result.new_price
+        )
+        if alert:
+            await interaction.followup.send(alert, allowed_mentions=discord.AllowedMentions.none())
 
     # --- /crypto portfolio -----------------------------------------------
 
