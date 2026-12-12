@@ -75,7 +75,7 @@ async def _adjust_holding(redis_client, user_id: int, symbol: str, delta: float)
 
 @dataclass
 class TradeResult:
-    outcome: str  # "unknown_symbol", "insufficient_funds", "no_holdings", "impact_limit", "success"
+    outcome: str  # "unknown_symbol", "insufficient_funds", "no_holdings", "impact_limit", "too_small", "treasury_dry", "success"
     symbol: str = ""
     price: float = 0.0  # average price per unit
     units: float = 0.0
@@ -134,19 +134,27 @@ async def sell(redis_client, user_id: int, guild_id: int, symbol: str, units_to_
         if units < wanted and proceeds < 1:
             return TradeResult(outcome="impact_limit", symbol=symbol)
 
+        gross = int(proceeds)  # rounded down so a round trip can't gain a coin
+        if gross < 1:
+            # Worth less than a whole coin: refuse rather than take the
+            # holdings and pay nothing.
+            return TradeResult(outcome="too_small", symbol=symbol, units=units, price=proceeds / units)
+
+        # Take the payout out of the treasury BEFORE touching holdings, so a
+        # dry treasury refuses the sale instead of eating the coins.
+        available = await economy_treasury.get_treasury_balance(redis_client)
+        payable = min(gross, max(0, available))
+        if payable <= 0 or not await economy_treasury.withdraw_from_treasury(redis_client, payable):
+            return TradeResult(outcome="treasury_dry", symbol=symbol)
+
         await _adjust_holding(redis_client, user_id, symbol, -units)
         await price_impact.apply_trade(redis_client, prices.MARKET, user_id, legs, units, "sell")
         new_price = await prices.get_price(redis_client, symbol)
 
-        gross = int(proceeds)  # rounded down so a round trip can't gain a coin
-        available = await economy_treasury.get_treasury_balance(redis_client)
-        payable = min(gross, max(0, available))
-        net = 0
-        if payable > 0 and await economy_treasury.withdraw_from_treasury(redis_client, payable):
-            net, tax = await economy_taxes.apply_tax(redis_client, user_id, payable)
-            if tax:
-                await economy_treasury.deposit_to_treasury(redis_client, tax)
-            await economy_wallet.credit_wallet(redis_client, user_id, net)
+        net, tax = await economy_taxes.apply_tax(redis_client, user_id, payable)
+        if tax:
+            await economy_treasury.deposit_to_treasury(redis_client, tax)
+        await economy_wallet.credit_wallet(redis_client, user_id, net)
 
     return TradeResult(
         outcome="success", symbol=symbol, price=proceeds / units, units=units, coins=net,

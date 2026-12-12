@@ -178,12 +178,18 @@ class CryptoGroup(app_commands.Group):
         if result.outcome == "impact_limit":
             await interaction.followup.send("You've already dumped as much of that as you can this hour. Try again next hour.")
             return
-        limit_note = " You hit the hourly limit, so that's all you can sell for now." if result.limited else ""
-        if result.coins <= 0:
+        if result.outcome == "too_small":
             await interaction.followup.send(
-                f"Sold **{result.units:,.6f} {_display_name(symbol.value)}**, but the treasury couldn't cover a payout right now."
+                f"{result.units:,.6f} {_display_name(symbol.value)} is only worth about "
+                f"**{result.units * result.price:,.4f}** coins, which is less than 1 coin. Nothing was sold, so you still have it."
             )
             return
+        if result.outcome == "treasury_dry":
+            await interaction.followup.send(
+                "The global treasury is completely dry right now, so nothing was sold. You still have your coins. Try again later."
+            )
+            return
+        limit_note = " You hit the hourly limit, so that's all you can sell for now." if result.limited else ""
         await interaction.followup.send(
             f"💰 Sold **{result.units:,.6f} {_display_name(symbol.value)}** at "
             f"**{_format_price(result.price)}** coins each, for **{result.coins:,}** coins. Price: {_format_price(result.old_price)} → {_format_price(result.new_price)}.{limit_note}"

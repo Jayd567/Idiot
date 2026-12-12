@@ -65,6 +65,21 @@ class CryptoTest(MarketTest):
         await self.sell("NEWBCOIN")
         self.assertLess(await self.price("NEWBCOIN"), before * 0.9)
 
+    async def test_selling_dust_keeps_the_holding(self):
+        await self.buy("MORONCOIN", 100)
+        held = await crypto.get_holding(self.r, ME, "MORONCOIN")
+        result = await self.sell("MORONCOIN", 0.01)
+        self.assertEqual(result.outcome, "too_small")
+        self.assertEqual(await crypto.get_holding(self.r, ME, "MORONCOIN"), held)
+
+    async def test_dry_treasury_refuses_the_sell(self):
+        await self.buy("MORONCOIN", 100)
+        held = await crypto.get_holding(self.r, ME, "MORONCOIN")
+        await self.r.set(treasury.TREASURY_KEY, 0)
+        result = await self.sell("MORONCOIN")
+        self.assertEqual(result.outcome, "treasury_dry")
+        self.assertEqual(await crypto.get_holding(self.r, ME, "MORONCOIN"), held)
+
     async def test_safe_coin_is_harder_to_move_than_risky_coin(self):
         stonk, newb = await self.price("STONKCOIN"), await self.price("NEWBCOIN")
         stonk_result = await self.buy("STONKCOIN", 50_000)
