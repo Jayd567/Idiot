@@ -70,8 +70,10 @@ ROB_SUCCESS_CHANCE = _float_env("ECONOMY_ROB_SUCCESS_CHANCE", 0.35)
 # up to this much.
 ROB_MAX_STEAL_FRACTION = _float_env("ECONOMY_ROB_MAX_STEAL_FRACTION", 0.25)
 # On a failed rob, pay a fine (to the treasury, not the victim) equal to
-# this fraction of the robber's OWN balance.
-ROB_FAILURE_FINE_FRACTION = _float_env("ECONOMY_ROB_FAILURE_FINE_FRACTION", 0.10)
+# this fraction of everything the robber owns, or the minimum if that's
+# bigger. See fines.py.
+ROB_FAILURE_FINE_FRACTION = _float_env("ECONOMY_ROB_FAILURE_FINE_FRACTION", 0.02)
+ROB_FAILURE_FINE_MIN = _int_env("ECONOMY_ROB_FAILURE_FINE_MIN", 50)
 ROB_COOLDOWN_SECONDS = _int_env("ECONOMY_ROB_COOLDOWN_SECONDS", 15 * 60)
 # Not worth robbing someone with less than this -- avoids "successfully"
 # stealing 1 coin from someone with 3.

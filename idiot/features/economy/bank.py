@@ -112,3 +112,9 @@ async def withdraw(redis_client, user_id: int, amount: int) -> bool:
         await _write_account(redis_client, user_id, balance - amount, time.time())
     await wallet.credit_wallet(redis_client, user_id, amount)
     return True
+
+
+async def withdraw_up_to(redis_client, user_id: int, amount: int) -> None:
+    """Bank -> wallet, as much of `amount` as there is. For fines."""
+    available = await get_balance(redis_client, user_id)
+    await withdraw(redis_client, user_id, min(amount, available))

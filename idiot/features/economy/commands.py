@@ -14,7 +14,7 @@ import random
 import discord
 from discord import app_commands
 
-from . import atomic, treasury, wallet, bank, quotas, taxes, robbery, market, inventory, vault_drops, buffs
+from . import atomic, treasury, wallet, bank, quotas, taxes, fines, robbery, market, inventory, vault_drops, buffs
 from . import crime as crime_module  # aliased: the /crime command's own parameter is also named "crime"
 
 # pets/ depends on economy/ (for the maul-fine wallet/treasury move), not
@@ -57,6 +57,20 @@ def _format_seconds(total_seconds: int) -> str:
     if minutes:
         return f"{minutes}m {seconds}s"
     return f"{seconds}s"
+
+
+def _debt_note(debt: int) -> str:
+    """Added to the end of a fine message."""
+    if not debt:
+        return ""
+    return f"\n💸 You're **{debt:,}** coins in debt. No `/crime` or `/rob` until you pay it off."
+
+
+def _in_debt_message(debt: int) -> str:
+    return (
+        f"🚫 You're **{debt:,}** coins in debt. Pay it off before you break the law again. "
+        f"Anything you earn or get sent goes toward it."
+    )
 
 
 def _cooldown_key(prefix: str, user_id: int) -> str:
@@ -277,6 +291,12 @@ async def rob(interaction: discord.Interaction, user: discord.User):
         )
         return
 
+    # Also before the pets/ roll, so a pet can't bury someone deeper.
+    debt = await fines.get_debt(redis_client, interaction.user.id)
+    if debt:
+        await interaction.followup.send(_in_debt_message(debt))
+        return
+
     # Computed once, up front, since a Crowbar now cuts into EVERY layer
     # of a target's defenses instead of doing nothing whenever a target
     # actually had one (see CROWBAR_DEFENSE_REDUCTION and
@@ -294,16 +314,11 @@ async def rob(interaction: discord.Interaction, user: discord.User):
         )
         if defense.triggered:
             await robbery.start_cooldown(redis_client, interaction.user.id)
-            if defense.fine > 0:
-                await interaction.followup.send(
-                    f"🐉 {user.mention}'s {defense.species_label} mauls you the second you get close! "
-                    f"You're rushed to the hospital and fined a **{defense.fine:,}**-coin medical bill."
-                )
-            else:
-                await interaction.followup.send(
-                    f"🐉 {user.mention}'s {defense.species_label} mauls you the second you get close! "
-                    f"You're rushed to the hospital, but you're too broke to even pay the medical bill."
-                )
+            await interaction.followup.send(
+                f"🐉 {user.mention}'s {defense.species_label} mauls you the second you get close! "
+                f"You're rushed to the hospital and charged a **{defense.fine:,}**-coin medical bill."
+                f"{_debt_note(defense.debt)}"
+            )
             return
 
     # Checked after pets/ defense (a mauling should still happen even if
@@ -344,12 +359,13 @@ async def rob(interaction: discord.Interaction, user: discord.User):
         await interaction.followup.send(f"{prefix}{user.mention} doesn't have enough coins to be worth robbing.")
     elif result.outcome == "success":
         await interaction.followup.send(f"{prefix}🥷 You robbed {user.mention} for **{result.amount:,}** coins!")
-    elif result.outcome == "failure" and result.amount > 0:
-        await interaction.followup.send(
-            f"{prefix}🚨 You got caught robbing {user.mention} and paid a **{result.amount:,}**-coin fine."
-        )
+    elif result.outcome == "in_debt":
+        await interaction.followup.send(_in_debt_message(result.debt))
     elif result.outcome == "failure":
-        await interaction.followup.send(f"{prefix}🚨 You got caught robbing {user.mention}, but you're too broke to pay a fine.")
+        await interaction.followup.send(
+            f"{prefix}🚨 You got caught robbing {user.mention} and got a **{result.amount:,}**-coin fine."
+            f"{_debt_note(result.debt)}"
+        )
     else:
         await interaction.followup.send("That didn't work.")
 
@@ -387,12 +403,13 @@ async def crime_cmd(interaction: discord.Interaction, crime: app_commands.Choice
         )
     elif result.outcome == "success_no_payout":
         await interaction.followup.send(f"🕵️ **{result.crime_label}** — {result.flavor}")
-    elif result.outcome == "failure" and result.amount > 0:
-        await interaction.followup.send(
-            f"🚨 **{result.crime_label}** — {result.flavor} You paid a **{result.amount:,}**-coin fine."
-        )
+    elif result.outcome == "in_debt":
+        await interaction.followup.send(_in_debt_message(result.debt))
     elif result.outcome == "failure":
-        await interaction.followup.send(f"🚨 **{result.crime_label}** — {result.flavor} You're too broke to pay a fine.")
+        await interaction.followup.send(
+            f"🚨 **{result.crime_label}** — {result.flavor} You got a **{result.amount:,}**-coin fine."
+            f"{_debt_note(result.debt)}"
+        )
     else:
         await interaction.followup.send("That didn't work.")
 

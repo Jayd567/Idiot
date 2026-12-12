@@ -1,6 +1,6 @@
 """Connects idiot-voice's live calls to the bot over Redis.
 
-    Discord <-> idiot-voice (Node.js) <-Redis-> this module <-> Claude, Whisper, TTS
+    Discord <-> idiot-voice (Node.js) <-Redis-> this module <-> Claude, Parakeet, TTS
 
 idiot-voice holds the actual voice connection, because regular voice channels
 need DAVE encryption and discord.py can't do that. It sends us raw audio per

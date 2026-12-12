@@ -1,18 +1,18 @@
 """/rob: attempt to steal from another player's wallet, with a real
 chance of getting caught and fined instead. A successful rob is purely a
 wallet-to-wallet transfer (see wallet.transfer) -- coins never touch the
-treasury on success. A FAILED rob is the one place robbery interacts
-with the treasury: the fine is a sink, same as any other sink in this
-package.
+treasury on success. A FAILED rob costs a fine, which goes to the
+treasury (see fines.py).
 """
 import random
 from dataclasses import dataclass
 
-from . import wallet, treasury
+from . import fines, wallet
 from .config import (
     ROB_SUCCESS_CHANCE,
     ROB_MAX_STEAL_FRACTION,
     ROB_FAILURE_FINE_FRACTION,
+    ROB_FAILURE_FINE_MIN,
     ROB_COOLDOWN_SECONDS,
     ROB_MIN_VICTIM_BALANCE,
     ROB_SUCCESS_CHANCE_CAP,
@@ -21,8 +21,9 @@ from .config import (
 
 @dataclass
 class RobResult:
-    outcome: str  # "self", "cooldown", "victim_too_poor", "success", "failure"
-    amount: int = 0  # stolen (success) or fined (failure); 0 for a fine-free failure
+    outcome: str  # "self", "in_debt", "cooldown", "victim_too_poor", "success", "failure"
+    amount: int = 0  # stolen (success) or fined (failure)
+    debt: int = 0  # how far below zero the robber is now
     cooldown_remaining: int = 0
 
 
@@ -52,6 +53,11 @@ async def attempt_robbery(redis_client, robber_id: int, victim_id: int, success_
     if robber_id == victim_id:
         return RobResult(outcome="self")
 
+    # Otherwise someone already in debt would have nothing left to lose.
+    debt = await fines.get_debt(redis_client, robber_id)
+    if debt:
+        return RobResult(outcome="in_debt", debt=debt)
+
     cooldown_key = _cooldown_key(robber_id)
     ttl = await redis_client.ttl(cooldown_key)
     if ttl and ttl > 0:
@@ -78,12 +84,5 @@ async def attempt_robbery(redis_client, robber_id: int, victim_id: int, success_
             return RobResult(outcome="victim_too_poor")
         return RobResult(outcome="success", amount=steal_amount)
 
-    robber_balance = await wallet.get_balance(redis_client, robber_id)
-    fine = min(robber_balance, max(1, int(robber_balance * ROB_FAILURE_FINE_FRACTION)))
-    if fine > 0:
-        debited = await wallet.debit_wallet(redis_client, robber_id, fine)
-        if debited:
-            await treasury.deposit_to_treasury(redis_client, fine)
-        else:
-            fine = 0
-    return RobResult(outcome="failure", amount=fine)
+    fine = await fines.charge(redis_client, robber_id, ROB_FAILURE_FINE_FRACTION, ROB_FAILURE_FINE_MIN)
+    return RobResult(outcome="failure", amount=fine.amount, debt=fine.debt)

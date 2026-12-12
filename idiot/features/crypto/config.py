@@ -39,11 +39,11 @@ class CoinDefinition:
 # Five fake coins, deliberately spread across a "boring blue-chip" to
 # "unhinged meme coin" volatility range so the market feels alive.
 CRYPTO_COINS: dict[str, CoinDefinition] = {
-    "IDIOTCOIN": CoinDefinition("IdiotCoin", start_price=10.00, circulating_supply=1_000_000, volatility=0.01, depth=1_200_000),
-    "MORONCOIN": CoinDefinition("MoronCoin", start_price=2.00, circulating_supply=5_000_000, volatility=0.024, depth=400_000),
-    "STONKCOIN": CoinDefinition("StonkCoin", start_price=50.00, circulating_supply=400_000, volatility=0.006, depth=2_500_000),
-    "FAKECOIN": CoinDefinition("FakeCoin", start_price=1.00, circulating_supply=8_000_000, volatility=0.016, depth=500_000),
-    "NEWBCOIN": CoinDefinition("NewbCoin", start_price=0.50, circulating_supply=4_000_000, volatility=0.03, depth=275_000),
+    "IDIOTCOIN": CoinDefinition("IdiotCoin", start_price=10.00, circulating_supply=1_000_000, volatility=0.04, depth=1_200_000),
+    "MORONCOIN": CoinDefinition("MoronCoin", start_price=2.00, circulating_supply=5_000_000, volatility=0.10, depth=400_000),
+    "STONKCOIN": CoinDefinition("StonkCoin", start_price=50.00, circulating_supply=400_000, volatility=0.025, depth=2_500_000),
+    "FAKECOIN": CoinDefinition("FakeCoin", start_price=1.00, circulating_supply=8_000_000, volatility=0.065, depth=500_000),
+    "NEWBCOIN": CoinDefinition("NewbCoin", start_price=0.50, circulating_supply=4_000_000, volatility=0.12, depth=275_000),
 }
 
 # The synthetic index: not a coin (no price of its own to random-walk,

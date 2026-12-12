@@ -37,7 +37,6 @@ Fill in both `.env` files, then start everything:
 | `GEMINI_API_KEY` | `.env` | No | Turns on moderation |
 | `CLAUDE_MODEL` | `.env` | No | Defaults to `claude-haiku-4-5` |
 | `MENTION_HOURLY_BUDGET_USD` | `.env` | No | Claude spend per user per hour. Defaults to `0.05`. |
-| `WHISPER_DEVICE` | `.env` | No | Defaults to `cuda`, and falls back to CPU |
 
 More settings live in `idiot/config.py` and each feature's `config.py`.
 
@@ -62,7 +61,7 @@ Two programs share one bot account:
 - **`idiot/`** (Python) handles chat, commands, moderation, and all the thinking.
 - **`idiot-voice/`** (Node.js) holds the call connection, because Discord calls need DAVE encryption and discord.py doesn't support it.
 
-They pass audio to each other through Redis, which also stores the economy. Speech is transcribed locally with Whisper and spoken with Edge TTS.
+They pass audio to each other through Redis, which also stores the economy. Speech is transcribed locally with NVIDIA Parakeet (English only) and spoken with Edge TTS.
 
 ```
 idiot/

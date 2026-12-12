@@ -76,32 +76,10 @@ YOUTUBE_RE = re.compile(
 # collect_images, so ordinary text-only messages pay nothing extra.
 MAX_EMBED_TEXT_CHARS = 800
 
-# Voice message / audio attachment transcription. Runs fully locally via
-# faster-whisper — no API key, no per-use cost. "base" was the pick back
-# when this only ran on CPU; bumped to "small" now that GPU transcription
-# is working, since "base" was misreading enough of what people actually
-# said in live calls (garbled/half-missing command transcriptions) to
-# visibly throw off replies. "medium" is an option too if "small" still
-# isn't accurate enough, just slower per-transcription.
-WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "small")
-
-# Without a language hint, whisper auto-detects the language per clip --
-# and on a short/quiet/ambiguous snippet it can guess wrong and transcribe
-# it as something like Japanese instead of English (e.g. someone saying
-# "nether" coming out as the Japanese word for it). The server's English,
-# so just pin it instead of letting every short clip re-gamble on language.
-WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "en")
-
-# Default to GPU now that one's available -- much faster than CPU for
-# the /joincall live-transcription pipeline. _get_whisper_model() below
-# falls back to CPU automatically if CUDA init fails for any reason
-# (missing runtime libs, an unsupported/too-new GPU architecture, etc.)
-# so this is safe to leave on even on a machine that turns out not to
-# support it. Override with env vars to force a specific device/type.
-WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cuda")
-WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "float16")
+# Speech-to-text: NVIDIA Parakeet, running locally on the CPU (English only).
+SPEECH_THREADS = int(os.environ.get("SPEECH_THREADS", "4"))
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
-MAX_AUDIO_SECONDS = 120  # skip anything longer — CPU transcription isn't instant
+MAX_AUDIO_SECONDS = 120  # skip anything longer — transcription isn't instant
 
 # Voice call listening (/joincall). Raw audio Discord hands us over voice
 # receive: 16-bit PCM, stereo, 48kHz.
@@ -119,15 +97,10 @@ VOICE_SAMPLE_WIDTH = 2  # bytes per sample (16-bit)
 # to people in chat (e.g. "Say 'hey idiot' and then...").
 WAKE_PHRASE = "hey idiot"
 
-# "idiot" is phonetically close enough to a few other short words/sounds
-# that whisper's base model occasionally mishears it, especially over a
-# noisy/quiet mic -- "hey Eddie", "hey idjit", even "hey 88" (whisper
-# hearing "idiot" as a number). hotwords=WAKE_HOTWORDS below biases the
-# transcription itself toward "idiot" in the first place; the alias list
-# is the safety net for when it still guesses wrong.
+# Speech-to-text sometimes mishears "idiot", especially over a noisy or quiet
+# mic, so these count too.
 WAKE_GREETING_WORDS = ("hey", "hi", "yo", "ok", "okay", "sup", "hello")
 WAKE_TARGET_WORDS = ("idiot", "eddie", "idjit", "idiat", "88", "eighty eight")
-WAKE_HOTWORDS = "idiot"
 
 # How many of the most recent speakers to look at when checking for a
 # "multiple different people tag-teaming him" pattern (see
@@ -213,7 +186,7 @@ TEXT_SPILLOVER_COOLDOWN_SECONDS = 45
 
 # Edge TTS: free, no API key, natural-sounding voices. Needs internet per
 # line spoken (it's a request to Microsoft's service each time), unlike
-# the fully-local Whisper transcription above. See
+# the fully-local Parakeet transcription above. See
 # https://github.com/rany2/edge-tts#voice for the full voice list if you
 # want a different one.
 EDGE_TTS_VOICE = os.environ.get("EDGE_TTS_VOICE", "en-US-GuyNeural")

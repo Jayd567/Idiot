@@ -50,6 +50,15 @@ async def get_portfolio(redis_client, user_id: int) -> dict[str, float]:
     return holdings
 
 
+async def get_total_value(redis_client, user_id: int) -> float:
+    """What selling everything would bring in, before tax."""
+    total = 0.0
+    for symbol, units in (await get_portfolio(redis_client, user_id)).items():
+        legs = await prices.get_trade_legs(redis_client, user_id, symbol, "sell")
+        total += price_impact.trade_value(legs, units, "sell")
+    return total
+
+
 async def _adjust_holding(redis_client, user_id: int, symbol: str, delta: float) -> float:
     """Adds `delta` (negative to subtract) to a holding under its own
     lock, same read-then-write-under-lock model economy/atomic.py uses

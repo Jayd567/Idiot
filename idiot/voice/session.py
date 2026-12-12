@@ -27,7 +27,6 @@ from idiot.config import (
     VOICE_SAMPLE_WIDTH,
     VOICE_SILENCE_GAP_SECONDS,
     WAKE_CHECK_INTERVAL_SECONDS,
-    WAKE_HOTWORDS,
     WAKE_WINDOW_SECONDS,
 )
 from idiot.voice.replies import (
@@ -233,7 +232,7 @@ class VoiceSession:
                         continue
 
                     snippet = bytes(state.rolling)
-                    text = await asyncio.to_thread(transcribe_pcm, snippet, hotwords=WAKE_HOTWORDS)
+                    text = await asyncio.to_thread(transcribe_pcm, snippet)
                     log.info(
                         "Wake-word check for user %s (rms=%.0f): heard %r",
                         user_id, rms, text,
@@ -249,7 +248,7 @@ class VoiceSession:
                         # People usually say the wake phrase and their actual
                         # question in one breath, so the question is often
                         # already sitting in this same rolling window by the
-                        # time whisper confirms the wake phrase. Carry that
+                        # time we confirm the wake phrase. Carry that
                         # audio into command_buf instead of discarding it --
                         # otherwise capture starts from silence and misses
                         # the question entirely (transcribing "hey idiot,

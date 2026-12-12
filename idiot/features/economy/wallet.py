@@ -51,6 +51,15 @@ async def debit_wallet(redis_client, user_id: int, amount: int) -> bool:
         return debited
 
 
+async def force_debit(redis_client, user_id: int, amount: int) -> None:
+    """Like debit_wallet, but allowed to take the wallet below zero. Only
+    for fines (see fines.py)."""
+    async with atomic.lock_for(_wallet_key(user_id)):
+        balance = await get_balance(redis_client, user_id)
+        await redis_client.set(_wallet_key(user_id), balance - amount)
+        await _sync_leaderboard(redis_client, user_id)
+
+
 async def transfer(redis_client, from_user_id: int, to_user_id: int, amount: int) -> bool:
     """A player-to-player move (e.g. /pay, or a successful /rob) -- never
     touches the treasury, coins just change hands. Locks both wallets in

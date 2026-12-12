@@ -1,141 +1,171 @@
-"""Local speech-to-text with faster-whisper."""
+"""Local speech-to-text with NVIDIA Parakeet, run on the CPU by sherpa-onnx."""
 
 import array
 import asyncio
-import io
 import logging
-import wave
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import threading
+import urllib.request
+from pathlib import Path
 
 import discord
+import numpy as np
 
-from idiot.voice import gpu
-
-gpu.register_dlls()
-
-from faster_whisper import WhisperModel  # noqa: E402 - needs the DLLs above
-
+from idiot import ROOT
 from idiot.config import (
     MAX_AUDIO_BYTES,
     MAX_AUDIO_SECONDS,
+    SPEECH_THREADS,
     VOICE_CHANNELS,
     VOICE_SAMPLE_RATE,
-    VOICE_SAMPLE_WIDTH,
-    WHISPER_COMPUTE_TYPE,
-    WHISPER_DEVICE,
-    WHISPER_LANGUAGE,
-    WHISPER_MODEL_SIZE,
 )
 
 log = logging.getLogger("claude-bot")
 
-_whisper_model: WhisperModel | None = None
+MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+MODEL_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{MODEL_NAME}.tar.bz2"
+MODEL_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+MODEL_DIR = ROOT / "data" / "models" / MODEL_NAME
 
-# Tripped permanently (for the life of the process) if a GPU-loaded model
-# throws a CUDA/cuBLAS/cuDNN error the first time it actually runs
-# inference. ctranslate2 loads its CUDA kernels lazily, so WhisperModel(...)
-# can succeed even when the DLLs it needs aren't actually reachable --
-# the failure only shows up on the first real transcribe() call. Without
-# this, that one failure would otherwise repeat (and get silently
-# swallowed as "no text detected") on every single future transcription.
-_whisper_force_cpu = False
+SAMPLE_RATE = 16_000  # what Parakeet expects
+SILENT_PEAK = 0.005  # quieter than this is just room noise (samples run -1 to 1)
+QUIET_PEAK = 0.3  # Parakeet struggles with audio quieter than this
+MAX_BOOST = 20
+# Parakeet gets unreliable on long clips, so they're cut at a quiet moment
+# somewhere between these lengths.
+MIN_CHUNK_SECONDS = 10
+MAX_CHUNK_SECONDS = 15
+
+# Removes sounds too high-pitched for SAMPLE_RATE, which would otherwise come
+# out as noise when call audio is downsampled.
+_DOWNSAMPLE = VOICE_SAMPLE_RATE // SAMPLE_RATE
+_LOW_PASS = np.sinc(np.arange(-48, 49) * 14_000 / VOICE_SAMPLE_RATE) * np.hamming(97)
+_LOW_PASS = (_LOW_PASS / _LOW_PASS.sum()).astype(np.float32)
+
+_recognizer = None
+_recognizer_lock = threading.Lock()
 
 
-def _get_whisper_model() -> WhisperModel:
-    """Lazily load the faster-whisper model on first use (not at startup),
-    so the bot doesn't pay that cost/memory unless someone actually sends
-    a voice message. Cached after that for the life of the process."""
-    global _whisper_model
-    if _whisper_model is None:
-        device = "cpu" if _whisper_force_cpu else WHISPER_DEVICE
-        compute_type = "int8" if _whisper_force_cpu else WHISPER_COMPUTE_TYPE
-        log.info(
-            "Loading faster-whisper model '%s' on %s/%s (first use, one-time)...",
-            WHISPER_MODEL_SIZE, device, compute_type,
-        )
-        try:
-            _whisper_model = WhisperModel(
-                WHISPER_MODEL_SIZE, device=device, compute_type=compute_type
+def model_downloaded() -> bool:
+    return all((MODEL_DIR / name).exists() for name in MODEL_FILES)
+
+
+def _download_model() -> None:
+    """Downloads the model once. Unpacks to a temporary folder first, so an
+    interrupted download never looks finished."""
+    log.info("Downloading the Parakeet speech model (~460 MB, one time)...")
+    MODEL_DIR.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=MODEL_DIR.parent) as tmp:
+        archive = Path(tmp) / "model.tar.bz2"
+        with urllib.request.urlopen(MODEL_URL, timeout=60) as response, archive.open("wb") as out:
+            shutil.copyfileobj(response, out, 1 << 20)
+        with tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="data")
+        if MODEL_DIR.exists():
+            shutil.rmtree(MODEL_DIR)
+        (Path(tmp) / MODEL_NAME).rename(MODEL_DIR)
+
+
+def _get_recognizer():
+    """Loads Parakeet the first time someone speaks, then keeps it in memory.
+    Locked because several threads can ask for it at once."""
+    global _recognizer
+    with _recognizer_lock:
+        if _recognizer is None:
+            import sherpa_onnx
+
+            if not model_downloaded():
+                _download_model()
+            log.info("Loading the Parakeet speech model...")
+            _recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+                encoder=str(MODEL_DIR / "encoder.int8.onnx"),
+                decoder=str(MODEL_DIR / "decoder.int8.onnx"),
+                joiner=str(MODEL_DIR / "joiner.int8.onnx"),
+                tokens=str(MODEL_DIR / "tokens.txt"),
+                model_type="nemo_transducer",
+                num_threads=SPEECH_THREADS,
             )
-        except Exception:
-            # GPU init can fail for reasons that have nothing to do with
-            # whether a GPU exists -- missing/mismatched CUDA runtime
-            # libs, an architecture too new for this ctranslate2 build,
-            # etc. Don't let that take the whole bot down; just fall
-            # back to CPU so voice still works, only slower.
-            if device != "cpu":
-                log.exception(
-                    "Failed to load faster-whisper on device=%s, falling back to CPU",
-                    device,
-                )
-                _whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
-            else:
-                raise
-    return _whisper_model
+        return _recognizer
 
 
-def _is_cuda_related_error(exc: BaseException) -> bool:
-    msg = str(exc).lower()
-    return any(needle in msg for needle in ("cublas", "cudnn", "cuda", "nvrtc", "nvidia"))
+def decode_audio_file(raw: bytes) -> np.ndarray:
+    """Any audio file to mono samples at SAMPLE_RATE."""
+    result = subprocess.run(
+        [
+            "ffmpeg", "-loglevel", "error", "-i", "pipe:0",
+            "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1",
+        ],
+        input=raw, capture_output=True, check=True, timeout=60,
+    )
+    return np.frombuffer(result.stdout, "<i2").astype(np.float32) / 32768
 
 
-def _force_whisper_cpu_fallback() -> None:
-    """Drop the current (broken) GPU model and force every future load to
-    use CPU instead. Called when GPU inference fails mid-transcription --
-    as opposed to at model-construction time, which _get_whisper_model
-    already handles on its own."""
-    global _whisper_model, _whisper_force_cpu
-    if not _whisper_force_cpu:
-        log.warning(
-            "GPU transcription failed at runtime; falling back to CPU "
-            "for the rest of this session (check CUDA/cuBLAS/cuDNN setup "
-            "if this keeps happening)"
-        )
-    _whisper_force_cpu = True
-    _whisper_model = None
+def call_audio_to_mono(pcm: bytes) -> np.ndarray:
+    """Discord's 16-bit call audio to mono samples at SAMPLE_RATE. sherpa-onnx
+    can resample too, but prints to the console every time it does."""
+    frame_bytes = 2 * VOICE_CHANNELS
+    pcm = pcm[: len(pcm) // frame_bytes * frame_bytes]  # drop a cut-off last frame
+    samples = np.frombuffer(pcm, "<i2").reshape(-1, VOICE_CHANNELS)
+    mono = samples.mean(axis=1, dtype=np.float32) / 32768
+    if len(mono) == 0:
+        return mono
+    padding = len(_LOW_PASS) // 2
+    filtered = np.convolve(np.pad(mono, padding), _LOW_PASS, mode="valid")
+    return filtered[::_DOWNSAMPLE].astype(np.float32)
 
 
-def _transcribe_audio(raw: bytes, hotwords: str | None = None) -> str | None:
-    """
-    Blocking call: transcribe audio bytes to text via local faster-whisper.
-    Returns None on failure or empty/silent audio.
+def boost_if_quiet(audio: np.ndarray) -> np.ndarray:
+    peak = float(np.abs(audio).max(initial=0))
+    if peak == 0 or peak >= QUIET_PEAK:
+        return audio
+    return audio * min(QUIET_PEAK / peak, MAX_BOOST)
 
-    `hotwords` nudges whisper's decoding toward specific words it might
-    otherwise mishear -- e.g. "idiot" said quickly/quietly sometimes comes
-    out as "Eddie" since they're phonetically close. Only worth passing
-    for short/ambiguous audio like the wake-word check; leave it None for
-    normal transcription so it doesn't bias longer, unrelated speech.
-    """
+
+def split_at_silence(audio: np.ndarray) -> list[np.ndarray]:
+    """Cuts long audio into chunks at the quietest moment available."""
+    shortest, longest = MIN_CHUNK_SECONDS * SAMPLE_RATE, MAX_CHUNK_SECONDS * SAMPLE_RATE
+    window = SAMPLE_RATE // 5  # compare 0.2 second stretches
+    chunks = []
+    while len(audio) > longest:
+        stretches = audio[shortest:longest].reshape(-1, window)
+        quietest = int((stretches**2).mean(axis=1).argmin())
+        cut = shortest + quietest * window + window // 2
+        chunks.append(audio[:cut])
+        audio = audio[cut:]
+    return chunks + [audio]
+
+
+def _transcribe(audio: np.ndarray) -> str | None:
+    if np.abs(audio).max(initial=0) < SILENT_PEAK:
+        return None
+    recognizer = _get_recognizer()
+    texts = []
+    for chunk in split_at_silence(audio):
+        stream = recognizer.create_stream()
+        stream.accept_waveform(SAMPLE_RATE, np.ascontiguousarray(boost_if_quiet(chunk)))
+        recognizer.decode_stream(stream)
+        texts.append(stream.result.text.strip())
+    return " ".join(filter(None, texts)) or None
+
+
+def _transcribe_file(raw: bytes) -> str | None:
+    """Blocking: the words in an audio file, or None if there aren't any."""
     try:
-        model = _get_whisper_model()
-        kwargs = {"beam_size": 5}
-        if WHISPER_LANGUAGE:
-            kwargs["language"] = WHISPER_LANGUAGE
-        if hotwords:
-            kwargs["hotwords"] = hotwords
-        segments, _info = model.transcribe(io.BytesIO(raw), **kwargs)
-        text = " ".join(segment.text.strip() for segment in segments).strip()
-        return text or None
-    except Exception as e:
-        log.exception("Failed to transcribe audio")
-        # A GPU model can construct successfully but still fail the
-        # first time it actually runs (CUDA kernels/DLLs load lazily).
-        # If that's what happened, fall back to CPU and retry this one
-        # transcription immediately instead of leaving the bot silently
-        # deaf for the rest of the session.
-        if not _whisper_force_cpu and _is_cuda_related_error(e):
-            _force_whisper_cpu_fallback()
-            try:
-                model = _get_whisper_model()
-                kwargs = {"beam_size": 5}
-                if WHISPER_LANGUAGE:
-                    kwargs["language"] = WHISPER_LANGUAGE
-                if hotwords:
-                    kwargs["hotwords"] = hotwords
-                segments, _info = model.transcribe(io.BytesIO(raw), **kwargs)
-                text = " ".join(segment.text.strip() for segment in segments).strip()
-                return text or None
-            except Exception:
-                log.exception("CPU fallback transcription also failed")
+        return _transcribe(decode_audio_file(raw))
+    except Exception:
+        log.exception("Failed to transcribe audio file")
+        return None
+
+
+def transcribe_pcm(pcm: bytes) -> str | None:
+    """Blocking: the words in raw call audio, or None if there aren't any."""
+    try:
+        return _transcribe(call_audio_to_mono(pcm))
+    except Exception:
+        log.exception("Failed to transcribe call audio")
         return None
 
 
@@ -167,26 +197,13 @@ async def collect_audio_transcripts(*messages: discord.Message | None) -> str:
                 log.exception("Failed to download audio attachment")
                 continue
 
-            text = await asyncio.to_thread(_transcribe_audio, raw)
+            text = await asyncio.to_thread(_transcribe_file, raw)
             if text:
                 parts.append(
                     f'[Voice message from {m.author.display_name}]: "{text}"'
                 )
 
     return "\n".join(parts)
-
-
-def _pcm_to_wav_bytes(pcm: bytes, sample_rate: int = VOICE_SAMPLE_RATE,
-                       channels: int = VOICE_CHANNELS, sample_width: int = VOICE_SAMPLE_WIDTH) -> bytes:
-    """Wrap raw PCM samples (what Discord's voice receive hands us) in a
-    minimal in-memory WAV container so faster-whisper can read it."""
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wav:
-        wav.setnchannels(channels)
-        wav.setsampwidth(sample_width)
-        wav.setframerate(sample_rate)
-        wav.writeframes(pcm)
-    return buf.getvalue()
 
 
 def pcm_rms(pcm: bytes) -> float:
@@ -206,12 +223,3 @@ def pcm_rms(pcm: bytes) -> float:
         return 0.0
     total = sum(s * s for s in samples)
     return (total / len(samples)) ** 0.5
-
-
-def transcribe_pcm(pcm: bytes, sample_rate: int = VOICE_SAMPLE_RATE,
-                     channels: int = VOICE_CHANNELS, sample_width: int = VOICE_SAMPLE_WIDTH,
-                     hotwords: str | None = None) -> str | None:
-    """Blocking call: transcribe raw voice-call PCM by wrapping it as a WAV
-    and reusing the same faster-whisper path as voice message attachments."""
-    wav_bytes = _pcm_to_wav_bytes(pcm, sample_rate, channels, sample_width)
-    return _transcribe_audio(wav_bytes, hotwords=hotwords)

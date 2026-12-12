@@ -12,11 +12,10 @@ import random
 import time
 from dataclasses import dataclass
 
-from idiot.features.economy import wallet as economy_wallet
-from idiot.features.economy import treasury as economy_treasury
+from idiot.features.economy import fines as economy_fines
 
 from . import care
-from .config import DEFENSE_CARE_THRESHOLD, MAUL_FINE_MIN_FRACTION, MAUL_FINE_MAX_FRACTION
+from .config import DEFENSE_CARE_THRESHOLD, MAUL_FINE_FRACTION, MAUL_FINE_MIN
 
 
 @dataclass
@@ -24,6 +23,7 @@ class DefenseResult:
     triggered: bool
     species_label: str = ""
     fine: int = 0
+    debt: int = 0  # how far below zero the attacker is now
 
 
 async def maybe_defend(redis_client, attacker_id: int, victim_id: int, defense_chance_reduction: float = 0.0) -> DefenseResult:
@@ -44,10 +44,9 @@ async def maybe_defend(redis_client, attacker_id: int, victim_id: int, defense_c
     answer for at all; this is one half of fixing that (see
     economy/commands.py's `/rob` for the WalletSaver-bypass half).
 
-    On a trigger, fines the ATTACKER a random fraction of their OWN
-    wallet balance straight to the treasury (see config.py's docstring
-    on why the fine doesn't go to the victim) and returns how much, so
-    the caller can tell both users what happened.
+    On a trigger, fines the ATTACKER (see config.py on why the fine
+    doesn't go to the victim) and returns how much, so the caller can
+    tell both users what happened.
     """
     record, _departure_message = await care.get_pet(redis_client, victim_id)
     if record is None:
@@ -66,14 +65,5 @@ async def maybe_defend(redis_client, attacker_id: int, victim_id: int, defense_c
     if random.random() >= effective_chance:
         return DefenseResult(triggered=False)
 
-    attacker_balance = await economy_wallet.get_balance(redis_client, attacker_id)
-    fine_fraction = random.uniform(MAUL_FINE_MIN_FRACTION, MAUL_FINE_MAX_FRACTION)
-    fine = min(attacker_balance, max(0, int(attacker_balance * fine_fraction)))
-    if fine > 0:
-        debited = await economy_wallet.debit_wallet(redis_client, attacker_id, fine)
-        if debited:
-            await economy_treasury.deposit_to_treasury(redis_client, fine)
-        else:
-            fine = 0
-
-    return DefenseResult(triggered=True, species_label=species.name, fine=fine)
+    fine = await economy_fines.charge(redis_client, attacker_id, MAUL_FINE_FRACTION, MAUL_FINE_MIN)
+    return DefenseResult(triggered=True, species_label=species.name, fine=fine.amount, debt=fine.debt)

@@ -58,6 +58,24 @@ async def get_portfolio(redis_client, user_id: int) -> dict[str, float]:
     return holdings
 
 
+async def get_total_value(redis_client, user_id: int) -> float:
+    """What selling everything would bring in, before tax and fees. Coins
+    that haven't launched yet count as what they cost."""
+    total = 0.0
+    for symbol, units in (await get_portfolio(redis_client, user_id)).items():
+        coin = await lifecycle.load_coin(redis_client, symbol)
+        if coin is None or coin.honeypot:
+            continue
+        if coin.state == "queued":
+            total += units * LAUNCHPAD_DISCOUNT_PRICE
+        elif coin.state == "live":
+            legs = await prices.get_trade_legs(redis_client, user_id, symbol, "sell")
+            total += price_impact.trade_value(legs, units, "sell")
+        else:
+            total += units * await prices.get_coin_price(redis_client, symbol)
+    return total
+
+
 async def _adjust_holding(redis_client, user_id: int, symbol: str, delta: float) -> float:
     key = _holding_key(user_id, symbol)
     async with economy_atomic.lock_for(key):

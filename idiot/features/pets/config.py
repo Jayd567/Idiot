@@ -63,12 +63,9 @@ DEFENSE_CARE_THRESHOLD = _float_env("PETS_DEFENSE_CARE_THRESHOLD", 50.0)
 
 # --- The maul fine -----------------------------------------------------
 
-# On a successful maul, the attacker is fined a random fraction of their
-# OWN balance in this range -- deliberately heavier than /rob's own
-# failure fine (ECONOMY_ROB_FAILURE_FINE_FRACTION, default 0.10), since
-# getting mauled by someone's Dragon is meant to really hurt. Same sink
-# shape as every other fine in this bot: it goes to the treasury, not to
-# the pet's owner -- paying the owner would turn "get your pet to defend
-# you" into a way to bait robs for profit, which isn't the point.
-MAUL_FINE_MIN_FRACTION = _float_env("PETS_MAUL_FINE_MIN_FRACTION", 0.20)
-MAUL_FINE_MAX_FRACTION = _float_env("PETS_MAUL_FINE_MAX_FRACTION", 0.35)
+# On a successful maul, the attacker is fined this fraction of everything
+# they own, or the minimum if that's bigger (see economy/fines.py). It goes
+# to the treasury, not to the pet's owner -- paying the owner would turn
+# "get your pet to defend you" into a way to bait robs for profit.
+MAUL_FINE_FRACTION = _float_env("PETS_MAUL_FINE_FRACTION", 0.03)
+MAUL_FINE_MIN = _int_env("PETS_MAUL_FINE_MIN", 50)

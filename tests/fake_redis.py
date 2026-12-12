@@ -9,7 +9,7 @@ class FakeRedis:
         value = self.data.get(key)
         return None if value is None else str(value).encode()
 
-    async def set(self, key, value):
+    async def set(self, key, value, ex=None):
         self.data[key] = value
 
     async def setnx(self, key, value):
@@ -23,6 +23,9 @@ class FakeRedis:
 
     async def incrbyfloat(self, key, amount):
         self.data[key] = float(self.data.get(key, 0)) + amount
+
+    async def ttl(self, key):
+        return -2  # no cooldowns in tests
 
     async def expire(self, key, seconds):
         pass

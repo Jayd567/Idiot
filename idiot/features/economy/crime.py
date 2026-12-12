@@ -1,9 +1,8 @@
 """/crime: pick a specific crime and take a real gamble on it. A success
 pays out of GLOBAL_TREASURY exactly like any other faucet (/work, /beg,
 a mini-game win) -- same dynamic economy scalar, same regional quota. A
-failure fines a fraction of the player's OWN wallet balance into the
-treasury, the same sink shape as a failed /rob (except here there's no
-victim -- you're just caught).
+failure costs a fine (see fines.py), same as a failed /rob, and can put
+you in debt. You can't commit another crime until you're out of it.
 
 One shared cooldown across every crime type (CRIME_COOLDOWN_SECONDS in
 config.py) -- picking a different crime than last time doesn't dodge it.
@@ -17,7 +16,7 @@ Retune them directly in this file if the balance ever needs adjusting.
 import random
 from dataclasses import dataclass
 
-from . import wallet, treasury, quotas, buffs
+from . import fines, wallet, treasury, quotas, buffs
 from .config import CRIME_COOLDOWN_SECONDS
 
 
@@ -27,30 +26,29 @@ class CrimeDefinition:
     success_chance: float
     min_reward: int
     max_reward: int
-    # On a failed attempt, the fine is a random fraction of the player's
-    # OWN current wallet balance, drawn uniformly from this range -- same
-    # idea as /rob's ROB_FAILURE_FINE_FRACTION, just per-crime here.
-    fine_min_fraction: float
-    fine_max_fraction: float
+    # On a failed attempt, the fine is this fraction of everything the
+    # player owns, or fine_min coins if that's bigger. See fines.py.
+    fine_fraction: float
+    fine_min: int
 
 
 # Ordered roughly low-risk/low-reward to high-risk/high-reward -- purely
 # for readability, the dict itself doesn't care about order.
 CRIME_DEFINITIONS: dict[str, CrimeDefinition] = {
-    "trespassing":    CrimeDefinition("Trespassing",       0.80,   5,  15, 0.03, 0.08),
-    "vandalism":      CrimeDefinition("Vandalism",         0.75,   8,  20, 0.05, 0.10),
-    "shoplifting":    CrimeDefinition("Shoplifting",       0.70,  10,  25, 0.05, 0.12),
-    "pickpocketing":  CrimeDefinition("Pickpocketing",     0.65,  15,  35, 0.08, 0.15),
-    "piracy":         CrimeDefinition("Piracy",            0.60,  20,  45, 0.08, 0.15),
-    "tax_evasion":    CrimeDefinition("Tax Evasion",       0.55,  40,  90, 0.12, 0.20),
-    "identity_theft": CrimeDefinition("Identity Theft",    0.50,  45, 100, 0.15, 0.22),
-    "drug_dealing":   CrimeDefinition("Drug Dealing",      0.50,  50, 110, 0.15, 0.22),
-    "hacking":        CrimeDefinition("Hacking",           0.45,  55, 120, 0.15, 0.25),
-    "gta":            CrimeDefinition("Grand Theft Auto",  0.40,  70, 150, 0.18, 0.28),
-    "assault":        CrimeDefinition("Assault",           0.40,  60, 130, 0.20, 0.30),
-    "arson":          CrimeDefinition("Arson",             0.35,  80, 170, 0.20, 0.30),
-    "bank_robbery":   CrimeDefinition("Bank Robbery",      0.25, 150, 350, 0.25, 0.35),
-    "murder":         CrimeDefinition("Murder",            0.20, 200, 400, 0.30, 0.40),
+    "trespassing":    CrimeDefinition("Trespassing",       0.80,   5,  15, 0.003, 3),
+    "vandalism":      CrimeDefinition("Vandalism",         0.75,   8,  20, 0.004, 4),
+    "shoplifting":    CrimeDefinition("Shoplifting",       0.70,  10,  25, 0.005, 5),
+    "pickpocketing":  CrimeDefinition("Pickpocketing",     0.65,  15,  35, 0.007, 6),
+    "piracy":         CrimeDefinition("Piracy",            0.60,  20,  45, 0.008, 8),
+    "tax_evasion":    CrimeDefinition("Tax Evasion",       0.55,  40,  90, 0.012, 15),
+    "identity_theft": CrimeDefinition("Identity Theft",    0.50,  45, 100, 0.014, 18),
+    "drug_dealing":   CrimeDefinition("Drug Dealing",      0.50,  50, 110, 0.014, 18),
+    "hacking":        CrimeDefinition("Hacking",           0.45,  55, 120, 0.017, 20),
+    "gta":            CrimeDefinition("Grand Theft Auto",  0.40,  70, 150, 0.020, 25),
+    "assault":        CrimeDefinition("Assault",           0.40,  60, 130, 0.020, 25),
+    "arson":          CrimeDefinition("Arson",             0.35,  80, 170, 0.023, 30),
+    "bank_robbery":   CrimeDefinition("Bank Robbery",      0.25, 150, 350, 0.027, 45),
+    "murder":         CrimeDefinition("Murder",            0.20, 200, 400, 0.030, 50),
 }
 
 _SUCCESS_FLAVOR = [
@@ -71,10 +69,11 @@ _FAIL_FLAVOR = [
 
 @dataclass
 class CrimeResult:
-    # "unknown_crime", "cooldown", "success", "success_no_payout", "failure"
+    # "unknown_crime", "in_debt", "cooldown", "success", "success_no_payout", "failure"
     outcome: str
     crime_label: str = ""
     amount: int = 0  # coins earned (success) or fined (failure); 0 otherwise
+    debt: int = 0  # how far below zero the player is now
     cooldown_remaining: int = 0
     flavor: str = ""
 
@@ -87,6 +86,11 @@ async def attempt_crime(redis_client, user_id: int, guild_id: int, crime_key: st
     definition = CRIME_DEFINITIONS.get(crime_key)
     if definition is None:
         return CrimeResult(outcome="unknown_crime")
+
+    # Otherwise someone already in debt would have nothing left to lose.
+    debt = await fines.get_debt(redis_client, user_id)
+    if debt:
+        return CrimeResult(outcome="in_debt", crime_label=definition.label, debt=debt)
 
     cooldown_key = _cooldown_key(user_id)
     ttl = await redis_client.ttl(cooldown_key)
@@ -127,18 +131,8 @@ async def attempt_crime(redis_client, user_id: int, guild_id: int, crime_key: st
             flavor=random.choice(_SUCCESS_FLAVOR),
         )
 
-    balance = await wallet.get_balance(redis_client, user_id)
-    fine_fraction = random.uniform(definition.fine_min_fraction, definition.fine_max_fraction)
-    fine = min(balance, max(0, int(balance * fine_fraction)))
-    if fine > 0:
-        debited = await wallet.debit_wallet(redis_client, user_id, fine)
-        if debited:
-            await treasury.deposit_to_treasury(redis_client, fine)
-        else:
-            # Balance moved between our read and the debit (rare) --
-            # simplest to just treat it as a fine-free bust.
-            fine = 0
+    fine = await fines.charge(redis_client, user_id, definition.fine_fraction, definition.fine_min)
     return CrimeResult(
-        outcome="failure", crime_label=definition.label, amount=fine,
+        outcome="failure", crime_label=definition.label, amount=fine.amount, debt=fine.debt,
         flavor=random.choice(_FAIL_FLAVOR),
     )
