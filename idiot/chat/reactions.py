@@ -7,6 +7,7 @@ import time
 
 import discord
 
+from idiot import settings
 from idiot.chat.context import strip_mentions
 from idiot.claude import create_message
 from idiot.config import (
@@ -61,6 +62,9 @@ async def maybe_react(message: discord.Message) -> None:
     """Roll the dice on dropping an unprompted reaction. Stays quiet unless
     the roll hits, the channel is off cooldown, and Claude picks a real
     emoji rather than NONE."""
+    guild_id = message.guild.id if message.guild else None
+    if not settings.guild_get(guild_id, "reactions_enabled"):
+        return
     if random.random() > REACT_CHANCE:
         return
 
