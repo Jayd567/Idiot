@@ -21,8 +21,10 @@ import {
 } from "@discordjs/voice";
 import OpusScript from "opusscript";
 import { PassThrough } from "node:stream";
+import { Redis } from "ioredis";
 import { RedisBridge } from "./redisBridge.js";
 import { startHeartbeat } from "./heartbeat.js";
+import { voiceEnabled } from "./settings.js";
 import type { InAudioHeader } from "./protocol.js";
 
 // .trim() matters here: a stray trailing \r (common when a .env gets
@@ -33,6 +35,10 @@ import type { InAudioHeader } from "./protocol.js";
 const DISCORD_TOKEN = (process.env.DISCORD_TOKEN || "").trim();
 const DEV_GUILD_ID = (process.env.DEV_GUILD_ID || "").trim() || undefined;
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
+
+// For reading dashboard settings. Gives up within a second so /joincall isn't held up by a dead Redis.
+const settingsRedis = new Redis(REDIS_URL, { maxRetriesPerRequest: 1, commandTimeout: 1000 });
+settingsRedis.on("error", () => {});
 
 if (!DISCORD_TOKEN || DISCORD_TOKEN === "paste_your_existing_bot_token_here") {
   throw new Error("DISCORD_TOKEN is not set in .env (or still has the placeholder text in it)");
@@ -331,6 +337,10 @@ client.on("interactionCreate", async (interaction) => {
   }
 
   if (interaction.commandName === "joincall") {
+    if (!(await voiceEnabled(settingsRedis, interaction.guildId))) {
+      await interaction.reply({ content: "Voice is turned off on this server.", ephemeral: true });
+      return;
+    }
     const channel = interaction.options.getChannel("channel", true) as VoiceBasedChannel;
     await interaction.deferReply();
     try {
