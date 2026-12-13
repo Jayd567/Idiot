@@ -28,16 +28,14 @@ from dataclasses import dataclass
 
 import discord
 
-from idiot import ROOT
+from idiot import ROOT, settings
+# The on/off switches and thresholds are per server (idiot/settings.py); these
+# are their defaults. config.py parses them from .env.
 from idiot.config import (
-    IMAGE_MODERATION_ENABLED,
     MODERATION_DELETE_THRESHOLD,
-    MODERATION_ENABLED,
     MODERATION_FLAG_THRESHOLD,
-    QUARANTINE_ENABLED,
     QUARANTINE_THRESHOLD,
     RAID_DETECTION_ENABLED,
-    SHADOW_MODE_ENABLED,
 )
 
 log = logging.getLogger("claude-bot")
@@ -60,12 +58,6 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 # https://ai.google.dev/gemini-api/docs/models for the current name if
 # this stops working again.
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
-
-# TWEAK LATER: action tiers, as percentages (0-100) of Gemini's own
-# reported confidence that a message violates MODERATION_POLICY below.
-
-# Kill switch -- set MODERATION_ENABLED=false to disable the whole
-# feature without removing the hook.
 
 # Where flagged messages (20-69% confidence) get posted for a human to
 # review, and where auto-deletions get logged. Set to a real channel ID
@@ -306,11 +298,6 @@ IMAGE_MODERATION_MAX_PER_MESSAGE = int(os.environ.get("IMAGE_MODERATION_MAX_PER_
 # Same logic applies to server-wide lockdown: raid signals spiking across
 # several channels at once posts an urgent alert (so a human can decide
 # fast), but /lockdown itself is always a manual command, never automatic.
-
-# TWEAK LATER: confidence (0-100) above which a REGULAR (non-admin)
-# member gets auto-quarantined, not just have their message deleted. Set
-# well above MODERATION_DELETE_THRESHOLD on purpose -- this is the
-# "something is seriously wrong" tier, not the ordinary delete tier.
 
 # Name of the role assigned to quarantined members. Created automatically
 # (with permission overwrites denying Send Messages/Add Reactions/
@@ -915,10 +902,7 @@ async def _compute_raid_bonus(channel_id: int, user_id: int, vector: list[float]
     afterward, regardless of the result, so it's visible to the NEXT
     message's check. Messages from the SAME author are ignored here --
     a user repeating themselves is Chunk 2's (escalation's) job, not a
-    raid signal. Returns 0.0 if raid detection or Redis is unavailable."""
-    if not RAID_DETECTION_ENABLED:
-        return 0.0
-
+    raid signal. Returns 0.0 if Redis is unavailable."""
     redis_client = await _get_redis()
     if redis_client is None:
         return 0.0
@@ -1324,8 +1308,36 @@ async def _save_decision(decision_id: str, data: dict) -> None:
         await redis_client.set(
             f"moderation:decision:{decision_id}", json.dumps(data), ex=DECISION_RETENTION_SECONDS,
         )
+        if data.get("guild_id") is not None:
+            await redis_client.lpush(recent_key(data["guild_id"]), decision_id)
+            await redis_client.ltrim(recent_key(data["guild_id"]), 0, RECENT_CASES_KEPT - 1)
     except Exception as exc:
         _warn_redis_unavailable(exc)
+
+
+RECENT_CASES_KEPT = 200
+
+
+def recent_key(guild_id: int) -> str:
+    return f"moderation:recent:{guild_id}"
+
+
+async def recent_decisions(guild_id: int, limit: int = 50) -> list[dict]:
+    """Newest first, for the dashboard. Records that have expired are skipped."""
+    redis_client = await _get_redis()
+    if redis_client is None:
+        return []
+    try:
+        ids = [_to_str(i) for i in await redis_client.lrange(recent_key(guild_id), 0, limit - 1)]
+        raw_records = await redis_client.mget([f"moderation:decision:{i}" for i in ids]) if ids else []
+    except Exception as exc:
+        _warn_redis_unavailable(exc)
+        return []
+    records = []
+    for decision_id, raw in zip(ids, raw_records):
+        if raw is not None:
+            records.append({**json.loads(raw), "id": decision_id})
+    return records
 
 
 async def _get_decision(decision_id: str) -> dict | None:
@@ -1657,6 +1669,10 @@ def _format_explanation(data: dict) -> str:
     action = data.get("action", "?")
     category = data.get("category") or "unknown"
     reasoning = data.get("reasoning") or "(no reasoning given)"
+    # Older records were saved before per-server thresholds, so fall back to the defaults.
+    thresholds = data.get("thresholds") or {
+        "flag": MODERATION_FLAG_THRESHOLD, "delete": MODERATION_DELETE_THRESHOLD, "quarantine": QUARANTINE_THRESHOLD,
+    }
 
     if action == "missed":
         lines = [f"**Reported as a missed violation** -- not caught automatically."]
@@ -1758,11 +1774,11 @@ def _format_explanation(data: dict) -> str:
             )
 
     threshold_note = {
-        "quarantine": f"This crossed the quarantine threshold ({QUARANTINE_THRESHOLD:.0f}%) -- the highest tier.",
-        "delete": f"This crossed the delete threshold ({MODERATION_DELETE_THRESHOLD:.0f}%) but not "
-                  f"the quarantine threshold ({QUARANTINE_THRESHOLD:.0f}%).",
-        "flag": f"This crossed the flag threshold ({MODERATION_FLAG_THRESHOLD:.0f}%) but not "
-                f"the delete threshold ({MODERATION_DELETE_THRESHOLD:.0f}%).",
+        "quarantine": f"This crossed the quarantine threshold ({thresholds['quarantine']:.0f}%) -- the highest tier.",
+        "delete": f"This crossed the delete threshold ({thresholds['delete']:.0f}%) but not "
+                  f"the quarantine threshold ({thresholds['quarantine']:.0f}%).",
+        "flag": f"This crossed the flag threshold ({thresholds['flag']:.0f}%) but not "
+                f"the delete threshold ({thresholds['delete']:.0f}%).",
     }.get(action)
     if threshold_note:
         lines.append(f"- {threshold_note}")
@@ -2508,6 +2524,7 @@ class ReportMissedModal(discord.ui.Modal, title="Report Missed Violation"):
             "author_id": self.target_message.author.id,
             "author_name": self.target_message.author.display_name,
             "channel_id": self.target_message.channel.id,
+            "guild_id": self.target_message.guild.id if self.target_message.guild else None,
             "content": self.target_message.content[:1500],
             "reported_by_id": interaction.user.id, "reported_by_name": str(interaction.user),
         })
@@ -2598,8 +2615,9 @@ async def evaluate_message(
     moderation is disabled/unconfigured or the Gemini call fails for any
     reason -- a moderation outage should never itself take down message
     handling or start blocking everything by default."""
-    if not MODERATION_ENABLED or _gemini_client is None:
+    if not settings.guild_get(guild_id, "moderation_enabled") or _gemini_client is None:
         return ModerationResult("allow", 0.0, "none", "moderation disabled")
+    raid_on = settings.guild_get(guild_id, "raid_detection_enabled")
 
     safe_content = _sanitize_for_delimiter(content)
     prompt = f"<user_input>\n{safe_content}\n</user_input>"
@@ -2658,7 +2676,7 @@ async def evaluate_message(
     # three compare this message against something else, no reason to
     # run it through the model more than once.
     vector: list[float] | None = None
-    if channel_id is not None and (DRIFT_DETECTION_ENABLED or RAID_DETECTION_ENABLED or CROSS_CHANNEL_DETECTION_ENABLED):
+    if channel_id is not None and (DRIFT_DETECTION_ENABLED or raid_on or CROSS_CHANNEL_DETECTION_ENABLED):
         try:
             vector = await _embed_message(content)
         except Exception:
@@ -2672,14 +2690,14 @@ async def evaluate_message(
             log.exception("[moderation] Drift bonus lookup failed, using base score only")
 
     raid_content_bonus = 0.0
-    if channel_id is not None and user_id is not None and vector is not None:
+    if raid_on and channel_id is not None and user_id is not None and vector is not None:
         try:
             raid_content_bonus = await _compute_raid_bonus(channel_id, user_id, vector)
         except Exception:
             log.exception("[moderation] Raid content-bonus lookup failed, using base score only")
 
     raid_velocity_bonus = 0.0
-    if channel_id is not None and user_id is not None:
+    if raid_on and channel_id is not None and user_id is not None:
         try:
             raid_velocity_bonus = await _compute_raid_velocity_bonus(channel_id, user_id)
         except Exception:
@@ -2708,19 +2726,7 @@ async def evaluate_message(
     confidence = min(100.0, base_confidence + escalation_bonus + trend_bonus + drift_bonus
                       + trust_bonus + raid_bonus + cross_channel_bonus)
 
-    if confidence >= QUARANTINE_THRESHOLD:
-        # Chunk 6's severe tier. handle_message decides what this
-        # actually MEANS for the author (auto-quarantine for a regular
-        # member, or a staff alert instead for an admin) -- evaluate_message
-        # itself has no concept of "who counts as staff," that's a
-        # Discord-permissions question it deliberately stays out of.
-        action = "quarantine"
-    elif confidence >= MODERATION_DELETE_THRESHOLD:
-        action = "delete"
-    elif confidence >= MODERATION_FLAG_THRESHOLD:
-        action = "flag"
-    else:
-        action = "allow"
+    action = pick_action(confidence, guild_id)
 
     # Chunk 9 / #31: a strong disagreement between the two passes is
     # itself a reason for caution -- cap the final action at a less
@@ -2744,6 +2750,25 @@ async def evaluate_message(
     )
 
 
+def thresholds_for(guild_id: int | None) -> dict[str, float]:
+    return {
+        "flag": settings.guild_get(guild_id, "mod_flag_threshold"),
+        "delete": settings.guild_get(guild_id, "mod_delete_threshold"),
+        "quarantine": settings.guild_get(guild_id, "quarantine_threshold"),
+    }
+
+
+def pick_action(confidence: float, guild_id: int | None) -> str:
+    # "quarantine" is Chunk 6's severe tier. handle_message decides what it
+    # means for the author (auto-quarantine for a regular member, a staff
+    # alert for an admin); this only maps the score.
+    thresholds = thresholds_for(guild_id)
+    for action in ("quarantine", "delete", "flag"):
+        if confidence >= thresholds[action]:
+            return action
+    return "allow"
+
+
 async def evaluate_image(image_bytes: bytes, mime_type: str) -> tuple[float, str, str]:
     """Chunk 5. Sends one image to Gemini for classification via a
     vision-specific system instruction (see _IMAGE_SYSTEM_INSTRUCTION).
@@ -2753,7 +2778,7 @@ async def evaluate_image(image_bytes: bytes, mime_type: str) -> tuple[float, str
     unlike evaluate_message, the caller (handle_message) NEVER acts on a
     high score here by deleting anything -- image moderation is
     deliberately flag-only, see the Chunk 5 config comments above."""
-    if not MODERATION_ENABLED or not IMAGE_MODERATION_ENABLED or _gemini_client is None:
+    if _gemini_client is None:
         return 0.0, "none", "image moderation disabled"
 
     try:
@@ -2794,7 +2819,8 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
     above. Never raises -- any failure is logged and treated as "allow"
     so a moderation bug can't take down the bot or start silently
     deleting everything."""
-    if not MODERATION_ENABLED or _gemini_client is None:
+    guild_id = message.guild.id if message.guild is not None else None
+    if not settings.guild_get(guild_id, "moderation_enabled") or _gemini_client is None:
         return
 
     # Image attachments are handled entirely separately from text (Chunk
@@ -2804,7 +2830,7 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
     # the old "nothing to classify" bail-out below and be skipped
     # entirely, which was a real gap this fixes.
     image_attachments = []
-    if IMAGE_MODERATION_ENABLED:
+    if settings.guild_get(guild_id, "image_moderation_enabled"):
         # 1. Process regular files & uploaded GIFs
         for attachment in message.attachments:
             mime_type = (attachment.content_type or "").split(";")[0].strip().lower()
@@ -2873,7 +2899,7 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
                 channel_id=message.channel.id,
                 account_age_seconds=account_age_seconds,
                 join_age_seconds=join_age_seconds,
-                guild_id=message.guild.id if message.guild is not None else None,
+                guild_id=guild_id,
             )
         except Exception:
             log.exception("[moderation] Unexpected error evaluating a message")
@@ -2905,9 +2931,9 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
         # post a note ONLY if that disagrees with what live settings
         # actually did. Runs regardless of the live action (including
         # "allow"), since the whole point is catching cases a candidate
-        # config would treat differently. No-ops instantly if
-        # SHADOW_MODE_ENABLED is false.
-        if result is not None and SHADOW_MODE_ENABLED:
+        # config would treat differently. Only when shadow mode is on for
+        # this server.
+        if result is not None and settings.guild_get(guild_id, "shadow_mode_enabled"):
             try:
                 shadow_confidence, shadow_action = _compute_shadow_result(result)
                 if shadow_action != result.action:
@@ -2970,12 +2996,13 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
                 "raid_content_bonus": result.raid_content_bonus, "raid_velocity_bonus": result.raid_velocity_bonus,
                 "cross_channel_bonus": result.cross_channel_bonus, "author_id": message.author.id,
                 "author_name": message.author.display_name, "channel_id": message.channel.id,
+                "guild_id": guild_id, "thresholds": thresholds_for(guild_id),
                 "content": message.content[:1500], "consensus_ran": result.consensus_ran,
                 "consensus_confidence": result.consensus_confidence,
                 "disagreement": result.disagreement, "high_disagreement": result.high_disagreement,
             })
 
-            if result.action == "quarantine" and not is_admin_author and QUARANTINE_ENABLED:
+            if result.action == "quarantine" and not is_admin_author and settings.guild_get(guild_id, "quarantine_enabled"):
                 try:
                     await message.delete()
                 except discord.HTTPException:
@@ -3094,6 +3121,7 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
             "reasoning": reasoning, "author_id": message.author.id,
             
                         "author_name": message.author.display_name, "channel_id": message.channel.id,
+            "guild_id": guild_id,
         })
 
         restore_id = await _save_deleted_message(

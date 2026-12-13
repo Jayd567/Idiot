@@ -84,6 +84,16 @@ class FakeRedis:
     async def zrem(self, key, member):
         self.data.get(key, {}).pop(member, None)
 
+    async def lpush(self, key, value):
+        self.data.setdefault(key, []).insert(0, value)
+
+    async def lrange(self, key, start, stop):
+        items = self.data.get(key, [])
+        return items[start:] if stop == -1 else items[start:stop + 1]
+
+    async def mget(self, keys):
+        return [self.data.get(key) for key in keys]
+
     async def rpush(self, key, value):
         self.data.setdefault(key, []).append(value)
 
