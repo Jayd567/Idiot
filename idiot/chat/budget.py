@@ -2,10 +2,8 @@
 
 import time
 
+from idiot import settings
 from idiot.config import (
-    MENTION_SPAM_LOCKOUT_SECONDS,
-    MENTION_SPAM_MAX,
-    MENTION_SPAM_WINDOW_SECONDS,
     PRICE_CACHE_READ_PER_MTOK,
     PRICE_CACHE_WRITE_PER_MTOK,
     PRICE_INPUT_PER_MTOK,
@@ -61,11 +59,11 @@ def check_spam(user_id: int, now: float | None = None) -> tuple[bool, bool]:
     if _spam_lockout_until.get(user_id, 0) > now:
         return True, False
 
-    window_start = now - MENTION_SPAM_WINDOW_SECONDS
+    window_start = now - settings.get("mention_spam_window_seconds")
     recent = [t for t in _recent_mentions.get(user_id, []) if t > window_start]
     recent.append(now)
-    if len(recent) >= MENTION_SPAM_MAX:
-        _spam_lockout_until[user_id] = now + MENTION_SPAM_LOCKOUT_SECONDS
+    if len(recent) >= settings.get("mention_spam_max"):
+        _spam_lockout_until[user_id] = now + settings.get("mention_spam_lockout_seconds")
         _recent_mentions.pop(user_id, None)
         return True, True
     _recent_mentions[user_id] = recent
