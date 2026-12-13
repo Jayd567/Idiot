@@ -42,6 +42,13 @@ MENTION_BUDGET_EXEMPT_USER_IDS = {
     int(x) for x in os.environ.get("MENTION_BUDGET_EXEMPT_USER_IDS", "").replace(" ", "").split(",") if x
 }
 
+# Spam lockout, separate from the hourly budget above: anyone who sends
+# MENTION_SPAM_MAX @mentions within MENTION_SPAM_WINDOW_SECONDS gets ignored
+# for MENTION_SPAM_LOCKOUT_SECONDS. Exempt users skip this too.
+MENTION_SPAM_MAX = int(os.environ.get("MENTION_SPAM_MAX", "5"))
+MENTION_SPAM_WINDOW_SECONDS = int(os.environ.get("MENTION_SPAM_WINDOW_SECONDS", "60"))
+MENTION_SPAM_LOCKOUT_SECONDS = int(os.environ.get("MENTION_SPAM_LOCKOUT_SECONDS", "1500"))  # 25 min
+
 PRICE_INPUT_PER_MTOK = float(os.environ.get("CLAUDE_PRICE_INPUT_PER_MTOK", "1.00"))
 PRICE_OUTPUT_PER_MTOK = float(os.environ.get("CLAUDE_PRICE_OUTPUT_PER_MTOK", "5.00"))
 PRICE_CACHE_WRITE_PER_MTOK = float(os.environ.get("CLAUDE_PRICE_CACHE_WRITE_PER_MTOK", "1.25"))

@@ -6,7 +6,7 @@ import time
 
 import discord
 
-from idiot.chat.budget import mention_bucket
+from idiot.chat.budget import check_spam, mention_bucket, spam_lockout_minutes_left
 from idiot.chat.context import build_context, get_profile_context, strip_mentions
 from idiot.chat.links import fetch_link_summary
 from idiot.chat.media import collect_embed_context, collect_images, fetch_youtube_info
@@ -51,9 +51,22 @@ async def on_message(message: discord.Message):
             asyncio.create_task(session.maybe_comment_on_text_message(message))
         return
 
-    # Hourly spend limit -- checked before any context gathering, so a
-    # rate-limited user costs nothing at all.
+    # Spam lockout, then hourly spend limit -- both checked before any
+    # context gathering, so a rate-limited user costs nothing at all.
     if message.author.id not in MENTION_BUDGET_EXEMPT_USER_IDS:
+        locked_out, just_locked = check_spam(message.author.id)
+        if locked_out:
+            if just_locked:
+                minutes_left = spam_lockout_minutes_left(message.author.id)
+                try:
+                    await message.reply(
+                        f"stop spamming me. i'm ignoring you for {minutes_left} min",
+                        mention_author=False,
+                    )
+                except discord.HTTPException:
+                    pass
+            return
+
         bucket = mention_bucket(message.author.id)
         if bucket[1] >= MENTION_HOURLY_BUDGET_USD:
             if not bucket[2]:
