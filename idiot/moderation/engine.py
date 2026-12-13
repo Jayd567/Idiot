@@ -1253,7 +1253,7 @@ async def _clear_role_backup(guild_id: int, user_id: int) -> None:
         _warn_redis_unavailable(exc)
 
 
-async def _save_deleted_message(restore_id: str, content: str, author_id: int, author_name: str, channel_id: int) -> str | None:
+async def _save_deleted_message(restore_id: str, content: str, attachment, author_id: int, author_name: str, channel_id: int) -> str | None:
     """`restore_id` is now always the SAME id as the decision_id
     handle_message generated for this same event (see Chunk 7 below) --
     one id ties together "what got deleted" and "what was the moderation
@@ -1268,7 +1268,7 @@ async def _save_deleted_message(restore_id: str, content: str, author_id: int, a
         await redis_client.set(
             f"moderation:restorable:{restore_id}",
             json.dumps({
-                "content": content, "author_id": author_id,
+                "content": content + " " + attachment, "author_id": author_id,
                 "author_name": author_name, "channel_id": channel_id,
             }),
             ex=DELETED_MESSAGE_RETENTION_SECONDS,
@@ -3002,7 +3002,7 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
                 # restore_id and decision_id are the same id now -- see
                 # _save_deleted_message's docstring.
                 restore_id = await _save_deleted_message(
-                    decision_id, message.content, message.author.id, message.author.display_name, message.channel.id,
+                    decision_id, message.content, "", message.author.id, message.author.display_name, message.channel.id,
                 )
                 view = discord.ui.View(timeout=None)
                 if restore_id is not None:
@@ -3095,7 +3095,7 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
         })
 
         restore_id = await _save_deleted_message(
-            decision_id, message.content, message.author.id, message.author.display_name, message.channel.id,
+            decision_id, message.content, attachment.url, message.author.id, message.author.display_name, message.channel.id,
         )
         view = discord.ui.View(timeout=None)
         if restore_id is not None:
