@@ -8,6 +8,7 @@ from discord import app_commands
 
 from idiot.client import client
 from idiot.moderation import engine
+from idiot.moderation.lockdown import set_locked
 
 log = logging.getLogger("claude-bot")
 
@@ -143,24 +144,10 @@ async def lockdown(interaction: discord.Interaction, action: app_commands.Choice
         return
     await interaction.response.defer(ephemeral=True)
 
-    everyone = interaction.guild.default_role
     locking = action.value == "lock"
-    changed = 0
-    failed = 0
-    for channel in interaction.guild.text_channels:
-        try:
-            overwrite = channel.overwrites_for(everyone)
-            # None clears the override rather than forcing an "allow" that
-            # may not have been there before.
-            overwrite.send_messages = False if locking else None
-            await channel.set_permissions(
-                everyone, overwrite=overwrite,
-                reason=f"/lockdown {action.value} by {interaction.user}",
-            )
-            changed += 1
-        except discord.HTTPException:
-            log.exception("[lockdown] Failed to update permissions on #%s", channel.name)
-            failed += 1
+    changed, failed = await set_locked(
+        interaction.guild, locking, f"/lockdown {action.value} by {interaction.user}",
+    )
 
     verb = "Locked" if locking else "Unlocked"
     summary = f"{verb} {changed} channel(s)" + (f", failed on {failed}" if failed else "") + "."
