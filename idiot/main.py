@@ -12,6 +12,7 @@ from idiot.chat.handler import on_message
 from idiot.client import client, tree
 from idiot.command_sync import sync_commands
 from idiot.config import DISCORD_TOKEN
+from idiot.dashboard import server as dashboard
 from idiot.voice import bridge
 from idiot.voice.events import on_voice_state_update
 
@@ -51,7 +52,7 @@ def _start_background_tasks() -> None:
     # on_ready fires again after some reconnects; only start these once.
     if _background_tasks:
         return
-    jobs = [bridge.start(client)]
+    jobs = [bridge.start(client), dashboard.start(client)]
     for module in _loaded_features:
         if hasattr(module, "start_background_tasks"):
             jobs.append(module.start_background_tasks(client, log))
