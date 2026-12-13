@@ -330,6 +330,15 @@ textarea {
 
 /* Numbers, charts and tables */
 
+.notice {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+  border-radius: 6px;
+}
+
 .stat-value {
   font-size: 24px;
   font-weight: 600;

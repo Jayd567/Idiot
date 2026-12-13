@@ -174,10 +174,15 @@ function showProblems(problems) {
 
 async function refreshOverview() {
   const query = guildId ? `?guild=${encodeURIComponent(guildId)}` : "";
-  const [status, spending] = await Promise.all([getJSON(`/api/status${query}`), getJSON("/api/spending")]);
-  showStatus(status);
-  $("overview-spend").textContent = formatMoney(spending.today);
-  $("overview-lockouts").textContent = spending.lockouts.length;
+  const [status, spending] = await Promise.allSettled([getJSON(`/api/status${query}`), getJSON("/api/spending")]);
+  if (spending.status === "fulfilled") {
+    $("overview-spend").textContent = formatMoney(spending.value.today);
+    $("overview-spend-note").hidden = !spending.value.redis_offline;
+    $("overview-lockouts").textContent = spending.value.lockouts.length;
+  }
+  // Status is what says whether the bot is reachable at all.
+  if (status.status === "rejected") throw status.reason;
+  showStatus(status.value);
 }
 
 async function refreshSpending() {

@@ -112,10 +112,9 @@ async def _read(redis, key: str) -> dict:
 
 async def hourly_totals(redis, now: float, hours: int = 24) -> list[dict]:
     current = int(now // 3600)
-    result = []
-    for hour in range(current - hours + 1, current + 1):
-        totals = await _read(redis, f"spend:hour:{hour}")
-        result.append({"start": hour * 3600, **totals})
+    hour_list = range(current - hours + 1, current + 1)
+    read = await asyncio.gather(*(_read(redis, f"spend:hour:{hour}") for hour in hour_list))
+    result = [{"start": hour * 3600, **totals} for hour, totals in zip(hour_list, read)]
 
     with _lock:
         pending = dict(_pending)
@@ -128,11 +127,9 @@ async def hourly_totals(redis, now: float, hours: int = 24) -> list[dict]:
 
 async def daily_totals(redis, now: float, days: int = 30) -> list[dict]:
     today = datetime.date.fromtimestamp(now)
-    result = []
-    for offset in range(days - 1, -1, -1):
-        day = (today - datetime.timedelta(days=offset)).isoformat()
-        totals = await _read(redis, f"spend:day:{day}")
-        result.append({"day": day, **totals})
+    day_list = [(today - datetime.timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
+    read = await asyncio.gather(*(_read(redis, f"spend:day:{day}") for day in day_list))
+    result = [{"day": day, **totals} for day, totals in zip(day_list, read)]
 
     with _lock:
         pending = dict(_pending)

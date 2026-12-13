@@ -61,6 +61,7 @@ class SpendingTest(AioHTTPTestCase):
         self.assertEqual((len(data["hourly"]), len(data["daily"])), (24, 30))
         self.assertEqual((data["this_hour"], data["today"]), (0.5, 0.5))
         self.assertEqual(data["settings"]["mention_spam_max"], settings.get("mention_spam_max"))
+        self.assertFalse(data["redis_offline"])
 
     async def test_unknown_user_name(self):
         budget.record_mention_spend(55, 0.01)
@@ -73,6 +74,7 @@ class SpendingTest(AioHTTPTestCase):
         data = await (await self.client.get("/api/spending")).json()
         self.assertIsNone(data["hourly"])
         self.assertIsNone(data["daily"])
+        self.assertTrue(data["redis_offline"])
         self.assertEqual((data["this_hour"], data["today"]), (0.2, 0.2))
 
     async def test_save_settings(self):
