@@ -24,7 +24,7 @@ def recent_problems(path: Path, limit: int = 5, tail_bytes: int = 262_144) -> li
             start = max(0, f.tell() - tail_bytes)
             f.seek(start)
             text = f.read().decode("utf-8", errors="replace")
-    except FileNotFoundError:
+    except OSError:
         return []
 
     lines = text.splitlines()

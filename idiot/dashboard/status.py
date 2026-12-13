@@ -1,5 +1,6 @@
 """What the Overview page shows: is everything up, and what went wrong lately."""
 
+import asyncio
 import math
 from dataclasses import asdict
 from pathlib import Path
@@ -23,7 +24,8 @@ async def collect_status(client, redis, voice_sessions: dict, guild_id: int | No
         },
         **await _redis_and_bridge(redis, now),
         "call": {"channel": session.voice_client.channel.name} if session else None,
-        "problems": [asdict(line) for line in recent_problems(log_path)],
+        # In a thread: it's file I/O, and this runs on the bot's event loop.
+        "problems": [asdict(line) for line in await asyncio.to_thread(recent_problems, log_path)],
     }
 
 
