@@ -3,13 +3,16 @@ green/yellow/black per-letter feedback. No discord.py, no Redis; views.py
 wires this into a WordleView with a Modal for guess input.
 """
 import random
+from pathlib import Path
 
 from .config import WORDLE_MAX_GUESSES
- 
-with open("wordle_word_list.txt") as word_list:
-    WORDLE_WORDS = []
-    for word in word_list:
-        WORDLE_WORDS.append(word)
+
+_WORD_LIST_PATH = Path(__file__).parent / "wordle_word_list.txt"
+
+# Fixed Amogh's simple error so he is so stupid yeah that's right you're stupid what are you gonna do about it you stupid goddamn idiot
+
+with open(_WORD_LIST_PATH, encoding="utf-8") as word_list:
+    WORDLE_WORDS = [line.strip() for line in word_list if line.strip()]
 
 def pick_word() -> str:
     return random.choice(WORDLE_WORDS)
