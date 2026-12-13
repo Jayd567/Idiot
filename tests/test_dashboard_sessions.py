@@ -2,6 +2,8 @@
 
 Run from the repo root: python -m unittest
 """
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +45,14 @@ class SessionTest(unittest.TestCase):
             first = sessions.load_secret(path)
             self.assertEqual(len(first), 32)
             self.assertEqual(sessions.load_secret(path), first)
+
+    @unittest.skipUnless(os.name == "posix", "Windows doesn't use Unix permission bits")
+    def test_secret_file_is_private(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "data" / "dashboard_secret"
+            sessions.load_secret(path)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode) & 0o077, 0)
 
 
 if __name__ == "__main__":

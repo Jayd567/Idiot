@@ -40,6 +40,9 @@ class LogTailTest(unittest.TestCase):
     def test_missing_file(self):
         self.assertEqual(logtail.recent_problems(Path(self.dir.name) / "nope.log"), [])
 
+    def test_unreadable_path(self):
+        self.assertEqual(logtail.recent_problems(Path(self.dir.name)), [])
+
     def test_invalid_utf8(self):
         lines = logtail.recent_problems(self.write(b"2026-12-13 16:00:00,000 ERROR    x: bad \xff byte\n"))
         self.assertEqual(len(lines), 1)

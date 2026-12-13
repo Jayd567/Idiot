@@ -31,6 +31,11 @@ async def _index(request: web.Request) -> web.FileResponse:
     return web.FileResponse(STATIC_DIR / "index.html")
 
 
+def dashboard_redis(url: str):
+    # Fail in under a second when Redis is down; the defaults retry for about 4 s per poll.
+    return aioredis.from_url(url, socket_connect_timeout=0.5, socket_timeout=1, retry=None)
+
+
 def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: float, log_path: Path) -> web.Application:
     app = web.Application(middlewares=[auth.require_owner])
     # A signal rather than a middleware, so redirects and static files get the headers too.
@@ -60,18 +65,26 @@ async def start(client) -> None:
         log.warning("Dashboard off: DISCORD_CLIENT_SECRET isn't set in .env")
         return
     if config.OWNER_ID is None:
-        log.warning("Dashboard off: DASHBOARD_OWNER_ID isn't set in .env")
+        log.warning("Dashboard off: DASHBOARD_OWNER_ID in .env must be your Discord user ID")
+        return
+    if config.PORT is None:
+        log.warning("Dashboard off: DASHBOARD_PORT in .env must be a number")
         return
 
     from idiot.logs import LOG_PATH
-    app = build_app(
-        client,
-        aioredis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379")),
-        DiscordOAuth(client.application_id, config.CLIENT_SECRET),
-        sessions.load_secret(config.SECRET_PATH),
-        time.time(),
-        LOG_PATH,
-    )
+    try:
+        app = build_app(
+            client,
+            dashboard_redis(os.environ.get("REDIS_URL", "redis://localhost:6379")),
+            DiscordOAuth(client.application_id, config.CLIENT_SECRET),
+            sessions.load_secret(config.SECRET_PATH),
+            time.time(),
+            LOG_PATH,
+        )
+    except (OSError, ValueError) as exc:
+        log.warning("Dashboard off: %s", exc)
+        return
+
     runner = web.AppRunner(app)
     await runner.setup()
     try:

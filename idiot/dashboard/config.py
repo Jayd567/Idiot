@@ -4,9 +4,16 @@ import os
 
 from idiot import ROOT
 
+
+def _number(value: str) -> int | None:
+    """None for a missing or mistyped value, so a bad .env line can't stop the bot starting."""
+    value = value.strip()
+    return int(value) if value.isdigit() else None
+
+
 CLIENT_SECRET = os.environ.get("DISCORD_CLIENT_SECRET") or None
-OWNER_ID = int(os.environ["DASHBOARD_OWNER_ID"]) if os.environ.get("DASHBOARD_OWNER_ID") else None
-PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
+OWNER_ID = _number(os.environ.get("DASHBOARD_OWNER_ID", ""))
+PORT = _number(os.environ.get("DASHBOARD_PORT") or "8080")
 
 REDIRECT_URI = f"http://localhost:{PORT}/auth/callback"
 AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
