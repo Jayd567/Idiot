@@ -5,6 +5,9 @@ class FakeRedis:
     def __init__(self):
         self.data = {}
 
+    async def ping(self):
+        return True
+
     async def get(self, key):
         value = self.data.get(key)
         return None if value is None else str(value).encode()
