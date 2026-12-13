@@ -2,6 +2,7 @@
 
 Run from the repo root: python -m unittest
 """
+import asyncio
 import threading
 import time
 import types
@@ -75,6 +76,21 @@ class SpendTest(unittest.IsolatedAsyncioTestCase):
         for t in threads:
             t.join()
         self.assertAlmostEqual(spend._pending[(HOUR // 3600, "voice")], 80.0)
+
+
+class SlowRedis(FakeRedis):
+    async def hgetall(self, key):
+        await asyncio.sleep(0.05)
+        return await super().hgetall(key)
+
+
+class TotalsSpeedTest(unittest.IsolatedAsyncioTestCase):
+    async def test_reads_all_keys_at_once(self):
+        started = time.monotonic()
+        await spend.hourly_totals(SlowRedis(), time.time())
+        await spend.daily_totals(SlowRedis(), time.time())
+        # One after another this would take 54 x 0.05 s = 2.7 s.
+        self.assertLess(time.monotonic() - started, 0.5)
 
 
 class CreateMessageTest(unittest.TestCase):

@@ -32,12 +32,14 @@ def _settings_for_page() -> dict:
 async def overview(request: web.Request) -> web.Response:
     client = request.app[CLIENT_KEY]
     now = time.time()
+    redis_offline = False
     try:
         hourly = await spend.hourly_totals(request.app[REDIS_KEY], now)
         daily = await spend.daily_totals(request.app[REDIS_KEY], now)
         this_hour = sum(hourly[-1][s] for s in spend.SOURCES)
         today = sum(daily[-1][s] for s in spend.SOURCES)
     except (RedisError, OSError):
+        redis_offline = True
         hourly = daily = None
         midnight = datetime.datetime.combine(datetime.date.fromtimestamp(now), datetime.time()).timestamp()
         this_hour = spend.pending_since(now)
@@ -47,6 +49,7 @@ async def overview(request: web.Request) -> web.Response:
     users = sorted(budget.mention_spend_this_hour(now).items(), key=lambda item: item[1], reverse=True)
     lockouts = sorted(budget.active_lockouts(now).items(), key=lambda item: item[1], reverse=True)
     return web.json_response({
+        "redis_offline": redis_offline,
         "this_hour": this_hour,
         "today": today,
         "hourly": hourly,

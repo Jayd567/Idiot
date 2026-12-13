@@ -234,6 +234,7 @@ window.Spending = (() => {
     },
 
     show(data) {
+      $("spend-partial").hidden = !data.redis_offline;
       $("spend-hour").textContent = formatMoney(data.this_hour);
       $("spend-today").textContent = formatMoney(data.today);
       $("spend-lockout-count").textContent = data.lockouts.length;
