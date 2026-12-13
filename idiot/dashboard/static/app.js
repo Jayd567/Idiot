@@ -2,6 +2,7 @@
 
 const REFRESH_MS = 5000;
 const GUILD_STORAGE_KEY = "idiot.guild";
+const VIEWS = ["overview", "spending"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,14 +11,30 @@ let guildId = null;
 
 class LoggedOut extends Error {}
 
-async function getJSON(url) {
-  const resp = await fetch(url);
+function checkLoggedIn(resp) {
   if (resp.status === 401) {
     location.href = "/login";
     throw new LoggedOut();
   }
+}
+
+async function getJSON(url) {
+  const resp = await fetch(url);
+  checkLoggedIn(resp);
   if (!resp.ok) throw new Error(`${url} returned ${resp.status}`);
   return resp.json();
+}
+
+async function postJSON(url, body) {
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+    body: JSON.stringify(body),
+  });
+  checkLoggedIn(resp);
+  const data = await resp.json().catch(() => ({}));
+  refresh();
+  return { ok: resp.ok, data };
 }
 
 function setImage(img, url) {
@@ -28,16 +45,6 @@ function setImage(img, url) {
 function setState(name, kind, text) {
   $(`${name}-dot`).className = `dot ${kind}`;
   $(`${name}-state`).textContent = text;
-}
-
-function formatDuration(seconds) {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes}m`;
-  if (minutes) return `${minutes}m`;
-  return `${Math.floor(seconds)}s`;
 }
 
 // Top bar
@@ -69,6 +76,7 @@ async function loadMe() {
   const me = await getJSON("/api/me");
   csrf = me.csrf;
   setImage($("bot-avatar"), me.bot.avatar_url);
+  $("favicon").href = me.bot.avatar_url;
   setImage($("user-avatar"), me.user.avatar_url);
   $("user-name").textContent = me.user.name;
   showGuilds(me.guilds);
@@ -95,6 +103,25 @@ function setUpUserMenu() {
     await fetch("/logout", { method: "POST", headers: { "X-CSRF-Token": csrf } });
     location.href = "/login";
   });
+}
+
+// Views
+
+function currentView() {
+  const name = location.hash.slice(1);
+  return VIEWS.includes(name) ? name : "overview";
+}
+
+function showView() {
+  const view = currentView();
+  for (const name of VIEWS) $(`view-${name}`).hidden = name !== view;
+  for (const link of document.querySelectorAll(".nav-item")) {
+    const active = link.dataset.view === view;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  refresh();
 }
 
 // Overview
@@ -145,6 +172,18 @@ function showProblems(problems) {
   $("no-problems").hidden = problems.length > 0;
 }
 
+async function refreshOverview() {
+  const query = guildId ? `?guild=${encodeURIComponent(guildId)}` : "";
+  const [status, spending] = await Promise.all([getJSON(`/api/status${query}`), getJSON("/api/spending")]);
+  showStatus(status);
+  $("overview-spend").textContent = formatMoney(spending.today);
+  $("overview-lockouts").textContent = spending.lockouts.length;
+}
+
+async function refreshSpending() {
+  Spending.show(await getJSON("/api/spending"));
+}
+
 // Polling
 
 let timer = null;
@@ -152,8 +191,7 @@ let timer = null;
 async function refresh() {
   clearTimeout(timer);
   try {
-    const query = guildId ? `?guild=${encodeURIComponent(guildId)}` : "";
-    showStatus(await getJSON(`/api/status${query}`));
+    await (currentView() === "spending" ? refreshSpending() : refreshOverview());
     $("offline-bar").hidden = true;
   } catch (err) {
     if (err instanceof LoggedOut) return;
@@ -163,14 +201,18 @@ async function refresh() {
 }
 
 async function main() {
+  // Charts measure their labels once, so wait for Inter or they size for the fallback font.
+  await document.fonts.ready;
   setUpUserMenu();
+  Spending.init(postJSON);
+  window.addEventListener("hashchange", showView);
   try {
     await loadMe();
   } catch (err) {
     if (err instanceof LoggedOut) return;
     $("offline-bar").hidden = false;
   }
-  refresh();
+  showView();
 }
 
 main();

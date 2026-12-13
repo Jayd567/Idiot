@@ -20,7 +20,7 @@ BOT_GUILDS_KEY = web.AppKey("bot_guilds", Callable[[], set[int]])
 SESSION_KEY = web.RequestKey("session", sessions.Session)
 
 STATE_COOKIE = "oauth_state"
-PUBLIC_PATHS = {"/login", "/auth/callback"}
+PUBLIC_PATHS = {"/login", "/auth/callback", "/favicon.ico"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 routes = web.RouteTableDef()

@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Idiot</title>
+  <link id="favicon" rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/format.js" defer></script>
+  <script src="/static/spending.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -38,40 +42,147 @@
 
   <div class="layout">
     <nav class="sidebar">
-      <a href="/" class="nav-item active" aria-current="page">
+      <a href="#overview" class="nav-item" data-view="overview">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#layout-dashboard"/></svg>
         Overview
+      </a>
+      <a href="#spending" class="nav-item" data-view="spending">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#wallet"/></svg>
+        Spending
       </a>
     </nav>
 
     <main class="main">
-      <h1>Overview</h1>
+      <section id="view-overview" class="view">
+        <h1>Overview</h1>
 
-      <section class="cards">
-        <article class="card">
-          <h2>Bot</h2>
-          <p class="state"><span id="bot-dot" class="dot"></span><span id="bot-state">Loading</span></p>
-          <p id="bot-detail" class="detail"></p>
-          <p id="bot-uptime" class="detail"></p>
-        </article>
+        <div class="cards">
+          <article class="card">
+            <h2>Bot</h2>
+            <p class="state"><span id="bot-dot" class="dot"></span><span id="bot-state">Loading</span></p>
+            <p id="bot-detail" class="detail"></p>
+            <p id="bot-uptime" class="detail"></p>
+          </article>
 
-        <article class="card">
-          <h2>Redis</h2>
-          <p class="state"><span id="redis-dot" class="dot"></span><span id="redis-state">Loading</span></p>
-        </article>
+          <article class="card">
+            <h2>Redis</h2>
+            <p class="state"><span id="redis-dot" class="dot"></span><span id="redis-state">Loading</span></p>
+          </article>
 
-        <article class="card">
-          <h2>Voice bridge</h2>
-          <p class="state"><span id="bridge-dot" class="dot"></span><span id="bridge-state">Loading</span></p>
-          <p id="bridge-detail" class="detail"></p>
-          <p id="call-detail" class="detail"></p>
-        </article>
+          <article class="card">
+            <h2>Voice bridge</h2>
+            <p class="state"><span id="bridge-dot" class="dot"></span><span id="bridge-state">Loading</span></p>
+            <p id="bridge-detail" class="detail"></p>
+            <p id="call-detail" class="detail"></p>
+          </article>
+
+          <article class="card">
+            <h2>Spend today</h2>
+            <p id="overview-spend" class="stat-value">-</p>
+          </article>
+
+          <article class="card">
+            <h2>Spam lockouts</h2>
+            <p id="overview-lockouts" class="stat-value">-</p>
+          </article>
+        </div>
+
+        <section class="card">
+          <h2>Recent problems</h2>
+          <ul id="problems" class="problems"></ul>
+          <p id="no-problems" class="detail" hidden>Nothing in the log.</p>
+        </section>
       </section>
 
-      <section class="card">
-        <h2>Recent problems</h2>
-        <ul id="problems" class="problems"></ul>
-        <p id="no-problems" class="detail" hidden>Nothing in the log.</p>
+      <section id="view-spending" class="view" hidden>
+        <h1>Spending &amp; limits</h1>
+
+        <div class="cards">
+          <article class="card">
+            <h2>This hour</h2>
+            <p id="spend-hour" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Today</h2>
+            <p id="spend-today" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Spam lockouts</h2>
+            <p id="spend-lockout-count" class="stat-value">-</p>
+          </article>
+        </div>
+
+        <section class="card chart-card">
+          <h2>Last 24 hours</h2>
+          <div class="chart-box">
+            <canvas id="hourly-chart" aria-label="Claude spend per hour for the last 24 hours"></canvas>
+            <p id="hourly-empty" class="chart-empty" hidden>Spend history needs Redis.</p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="hourly-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <section class="card chart-card">
+          <h2>Last 30 days</h2>
+          <div class="chart-box">
+            <canvas id="daily-chart" aria-label="Claude spend per day for the last 30 days"></canvas>
+            <p id="daily-empty" class="chart-empty" hidden>Spend history needs Redis.</p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="daily-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>This hour, per user</h2>
+            <ul id="user-spend" class="rows"></ul>
+            <p id="user-spend-empty" class="detail" hidden>Nobody has used Idiot this hour.</p>
+          </section>
+
+          <section class="card">
+            <h2>Spam lockouts</h2>
+            <ul id="lockouts" class="rows"></ul>
+            <p id="lockouts-empty" class="detail" hidden>Nobody is locked out.</p>
+          </section>
+        </div>
+
+        <section class="card">
+          <h2>Limits</h2>
+          <form id="limits" class="limits" novalidate>
+            <label class="field">
+              <span>Hourly budget per user ($)</span>
+              <input name="mention_hourly_budget_usd" type="number" min="0" max="10" step="0.01">
+              <span class="field-error" data-for="mention_hourly_budget_usd"></span>
+            </label>
+            <div class="field">
+              <span>Spam lockout</span>
+              <p class="inline-fields">
+                <input name="mention_spam_max" type="number" min="2" max="100" step="1" aria-label="Mentions">
+                mentions within
+                <input name="mention_spam_window_seconds" type="number" min="10" max="3600" step="1" aria-label="Seconds">
+                seconds locks someone out for
+                <input name="lockout_minutes" type="number" min="1" max="1440" step="1" aria-label="Minutes">
+                minutes
+              </p>
+              <span class="field-error" data-for="mention_spam_max"></span>
+              <span class="field-error" data-for="mention_spam_window_seconds"></span>
+              <span class="field-error" data-for="mention_spam_lockout_seconds"></span>
+            </div>
+            <label class="field">
+              <span>Users with no limits (one user ID per line)</span>
+              <textarea name="mention_budget_exempt_user_ids" rows="3" spellcheck="false"></textarea>
+              <span class="field-error" data-for="mention_budget_exempt_user_ids"></span>
+            </label>
+            <p class="form-actions">
+              <button type="submit" class="button button-primary">Save</button>
+              <span id="limits-status" class="detail" role="status"></span>
+            </p>
+          </form>
+        </section>
       </section>
     </main>
   </div>
