@@ -5,69 +5,14 @@ wires this into a WordleView with a Modal for guess input.
 import random
 
 from .config import WORDLE_MAX_GUESSES
-
-# Structural content (the word list itself) -- lives here, not config.py.
-WORDLE_WORDS = [
-    "ABOUT", "ABOVE", "ACTOR", "ADMIT", "ADOPT", "AFTER", "AGAIN", "AGENT",
-    "ALARM", "ALIEN", "ALIVE", "ALLOW", "ALONE", "ALONG", "ANGEL", "ANGER",
-    "ANGRY", "APPLE", "APPLY", "ARENA", "ARGUE", "ARISE", "ARMOR", "ARROW",
-    "ASIDE", "ASSET", "AUDIO", "AWARD", "AWAKE", "BADGE", "BAKER", "BEACH",
-    "BEGIN", "BLACK", "BLADE", "BLAME", "BLANK", "BLAST", "BLEND", "BLIND",
-    "BLOCK", "BLOOD", "BOARD", "BOAST", "BONUS", "BOOST", "BRAIN", "BRAVE",
-    "BREAD", "BREAK", "BRICK", "BRIEF", "BRING", "BROAD", "BROWN", "BRUSH",
-    "BUILD", "BUYER", "CABIN", "CANDY", "CARGO", "CARRY", "CATCH", "CAUSE",
-    "CHAIN", "CHAIR", "CHALK", "CHARM", "CHART", "CHASE", "CHEAP", "CHECK",
-    "CHESS", "CHEST", "CHIEF", "CHILD", "CLAIM", "CLASS", "CLEAN", "CLEAR",
-    "CLICK", "CLIFF", "CLIMB", "CLOCK", "CLOSE", "CLOUD", "COACH", "COAST",
-    "CRANE", "CRASH", "CRAZY", "CREAM", "CRIME", "CROSS", "CROWD", "CROWN",
-    "DAILY", "DANCE", "DEPTH", "DOUBT", "DOUGH", "DRAFT", "DRAMA", "DREAM",
-    "DRESS", "DRINK", "DRIVE", "EAGER", "EARLY", "EARTH", "EIGHT", "ELDER",
-    "EMPTY", "ENJOY", "ENTER", "ENTRY", "EQUAL", "ERROR", "EVENT", "EVERY",
-    "EXACT", "EXIST", "EXTRA", "FAITH", "FALSE", "FAULT", "FIBER", "FIELD",
-    "FIFTH", "FIGHT", "FINAL", "FIRST", "FLAME", "FLASH", "FLEET", "FLOOR",
-    "FOCUS", "FORCE", "FORTH", "FRAME", "FRESH", "FRONT", "FROST", "FRUIT",
-    "GHOST", "GIANT", "GLASS", "GLOBE", "GLORY", "GRACE", "GRADE", "GRAIN",
-    "GRAND", "GRANT", "GRAPE", "GRASS", "GREAT", "GREEN", "GRIEF", "GRILL",
-    "GROUP", "GROWN", "GUARD", "GUESS", "GUEST", "GUIDE", "HAPPY", "HEART",
-    "HEAVY", "HONEY", "HORSE", "HOTEL", "HOUSE", "HUMAN", "IMAGE", "INDEX",
-    "INNER", "INPUT", "ISSUE", "IVORY", "JOINT", "JUDGE", "JUICE", "KNIFE",
-    "KNOCK", "KNOWN", "LABEL", "LARGE", "LASER", "LAUGH", "LAYER", "LEARN",
-    "LEAST", "LEAVE", "LEMON", "LEVEL", "LIGHT", "LIMIT", "LOGIC", "LOOSE",
-    "LOWER", "LUCKY", "LUNCH", "MAGIC", "MAJOR", "MAKER", "MARCH", "MATCH",
-    "MAYOR", "MEDIA", "METAL", "MIGHT", "MINOR", "MODEL", "MONEY", "MONTH",
-    "MOTOR", "MOUNT", "MOUSE", "MOUTH", "MOVIE", "MUSIC", "NERVE", "NEVER",
-    "NIGHT", "NOISE", "NORTH", "NOVEL", "NURSE", "OCEAN", "OFFER", "OFTEN",
-    "ORDER", "OTHER", "OUTER", "OWNER", "PANEL", "PAPER", "PARTY", "PEACE",
-    "PANIC", "PHASE", "PHONE", "PHOTO", "PIANO", "PIECE", "PILOT", "PITCH",
-    "PLACE", "PLAIN", "PLANE", "PLANT", "PLATE", "POINT", "POUND", "POWER",
-    "PRESS", "PRICE", "PRIDE", "PRIME", "PRINT", "PRIOR", "PRIZE", "PROOF",
-    "PROUD", "PROVE", "QUEEN", "QUICK", "QUIET", "QUITE", "RADIO", "RAISE",
-    "RANGE", "RAPID", "RATIO", "REACH", "READY", "REALM", "REBEL", "REFER",
-    "RELAX", "REPLY", "RIGHT", "RIVAL", "RIVER", "ROBOT", "ROUND", "ROUTE",
-    "ROYAL", "RURAL", "SCALE", "SCENE", "SCOPE", "SCORE", "SENSE", "SERVE",
-    "SEVEN", "SHADE", "SHAKE", "SHALL", "SHAPE", "SHARE", "SHARP", "SHEET",
-    "SHELF", "SHELL", "SHIFT", "SHINE", "SHIRT", "SHOCK", "SHOOT", "SHORT",
-    "SHOWN", "SIGHT", "SILLY", "SINCE", "SIXTH", "SIXTY", "SKILL", "SLEEP",
-    "SLIDE", "SMALL", "SMART", "SMILE", "SMOKE", "SOLAR", "SOLID", "SOLVE",
-    "SORRY", "SOUND", "SOUTH", "SPACE", "SPARE", "SPEAK", "SPEED", "SPEND",
-    "SPLIT", "SPORT", "STAFF", "STAGE", "STAKE", "STAND", "START", "STATE",
-    "STEAM", "STEEL", "STICK", "STOCK", "STONE", "STORE", "STORM", "STORY",
-    "STRIP", "STUCK", "STUDY", "STUFF", "STYLE", "SUGAR", "SUITE", "SUPER",
-    "SWEET", "TABLE", "TASTE", "TEACH", "THANK", "THEME", "THICK", "THING",
-    "THINK", "THIRD", "THOSE", "THREE", "THROW", "TIGHT", "TIMES", "TIRED",
-    "TITLE", "TODAY", "TOPIC", "TOTAL", "TOUCH", "TOWER", "TRACK", "TRADE",
-    "TRAIN", "TREAT", "TREND", "TRIAL", "TRIBE", "TRICK", "TRUCK", "TRULY",
-    "TRUST", "TRUTH", "TWICE", "UNDER", "UNION", "UNITY", "UNTIL", "UPPER",
-    "URBAN", "USAGE", "USUAL", "VALID", "VALUE", "VIDEO", "VISIT", "VITAL",
-    "VOICE", "WASTE", "WATCH", "WATER", "WHEEL", "WHERE", "WHICH", "WHILE",
-    "WHITE", "WHOLE", "WOMAN", "WORLD", "WORRY", "WORSE", "WORTH", "WOULD",
-    "WOUND", "WRITE", "WRONG", "YIELD", "YOUNG", "YOUTH",
-]
-
+ 
+with open("wordle_word_list.txt") as word_list:
+    WORDLE_WORDS = []
+    for word in word_list:
+        WORDLE_WORDS.append(word)
 
 def pick_word() -> str:
     return random.choice(WORDLE_WORDS)
-
 
 def evaluate(secret: str, guess: str) -> list[str]:
     """Returns a list of 5 feedback tags, one per letter of `guess`, each
