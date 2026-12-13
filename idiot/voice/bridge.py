@@ -49,6 +49,11 @@ def _decode_frame(data: bytes) -> tuple[dict, bytes]:
     return header, payload
 
 
+async def request_leave(redis_client, guild_id: int) -> None:
+    frame = _encode_frame({"type": "leave", "guildId": str(guild_id)})
+    await redis_client.publish(f"voice:{guild_id}:control", frame)
+
+
 def _mp3_to_pcm(mp3_bytes: bytes) -> bytes | None:
     """Decode mp3 (what Edge TTS gives us) to raw PCM matching what the
     Node side expects to just hand straight to @discordjs/voice: 16-bit

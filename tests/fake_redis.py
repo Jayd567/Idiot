@@ -6,6 +6,10 @@ from fnmatch import fnmatchcase
 class FakeRedis:
     def __init__(self):
         self.data = {}
+        self.published = []
+
+    async def publish(self, channel, data):
+        self.published.append((channel, data))
 
     async def ping(self):
         return True
