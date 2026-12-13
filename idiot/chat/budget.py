@@ -23,6 +23,15 @@ def record_mention_spend(user_id: int, cost_usd: float) -> None:
     mention_bucket(user_id)[1] += cost_usd
 
 
+def mention_spend_this_hour(now: float | None = None) -> dict[int, float]:
+    hour = int((time.time() if now is None else now) // 3600)
+    return {user_id: entry[1] for user_id, entry in _mention_spend.items() if entry[0] == hour}
+
+
+def reset_mention_spend(user_id: int) -> None:
+    _mention_spend.pop(user_id, None)
+
+
 # user_id -> timestamps of their recent @mentions (within the spam window)
 # AMOGH MAKKAD IS THE REASON FOR THIS FUCKING FEATURE FUCK YOU AMOGH
 _recent_mentions: dict[int, list[float]] = {}
@@ -49,6 +58,18 @@ def check_spam(user_id: int, now: float | None = None) -> tuple[bool, bool]:
         return True, True
     _recent_mentions[user_id] = recent
     return False, False
+
+
+def active_lockouts(now: float | None = None) -> dict[int, int]:
+    now = time.time() if now is None else now
+    for user_id in [u for u, until in _spam_lockout_until.items() if until <= now]:
+        del _spam_lockout_until[user_id]
+    return {user_id: int(until - now) for user_id, until in _spam_lockout_until.items()}
+
+
+def unlock(user_id: int) -> None:
+    _spam_lockout_until.pop(user_id, None)
+    _recent_mentions.pop(user_id, None)
 
 
 def spam_lockout_minutes_left(user_id: int, now: float | None = None) -> int:
