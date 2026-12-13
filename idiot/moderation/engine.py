@@ -3090,17 +3090,25 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
         await _save_decision(decision_id, {
             "kind": "image", "action": "delete", "confidence": confidence, "category": category,
             "reasoning": reasoning, "author_id": message.author.id,
-            "author_name": message.author.display_name, "channel_id": message.channel.id,
+            
+                        "author_name": message.author.display_name, "channel_id": message.channel.id,
         })
-        
+
+        restore_id = await _save_deleted_message(
+            decision_id, message.content, message.author.id, message.author.display_name, message.channel.id,
+        )
         view = discord.ui.View(timeout=None)
+        if restore_id is not None:
+            view.add_item(_RestoreMessageButton(restore_id))
         view.add_item(_ConfirmButton(decision_id))
         view.add_item(_FalsePositiveButton(decision_id))
         view.add_item(_ExplainButton(decision_id))
+
         
         # Repost image URL to the log so mods can still see what was removed
         await _post_to_log_channel(
             client,
+
             f"🗑️ **Deleted an image** from **{message.author.display_name}** in "
             f"{message.channel.mention} (confidence={confidence:.0f}%, "
             f"category={category}): {reasoning}\n"
@@ -3110,6 +3118,7 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
         )
         
         # Stop checking further attachments if the whole message is already gone
+        # Fuck you if you're reading this no one loves you 
         break
 
 
