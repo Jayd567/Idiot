@@ -30,6 +30,11 @@ async def _index(request: web.Request) -> web.FileResponse:
     return web.FileResponse(STATIC_DIR / "index.html")
 
 
+async def _no_favicon(request: web.Request) -> web.Response:
+    # The page sets Idiot's avatar as the tab icon once it loads.
+    return web.Response(status=204)
+
+
 def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: float, log_path: Path) -> web.Application:
     app = web.Application(middlewares=[auth.require_owner])
     # A signal rather than a middleware, so redirects and static files get the headers too.
@@ -50,6 +55,7 @@ def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: flo
     app.add_routes(api.routes)
     app.add_routes(spending.routes)
     app.router.add_get("/", _index)
+    app.router.add_get("/favicon.ico", _no_favicon)
     app.router.add_static("/static/", STATIC_DIR)
     return app
 

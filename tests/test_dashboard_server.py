@@ -108,6 +108,10 @@ class AppTest(AioHTTPTestCase):
         self.assertIn("default-src 'self'", resp.headers["Content-Security-Policy"])
         self.assertEqual(resp.headers["X-Content-Type-Options"], "nosniff")
 
+    async def test_favicon_is_public_and_empty(self):
+        resp = await self.client.get("/favicon.ico", allow_redirects=False)
+        self.assertEqual(resp.status, 204)
+
     async def test_home_needs_login(self):
         resp = await self.client.get("/", allow_redirects=False)
         self.assertEqual((resp.status, resp.headers["Location"]), (302, "/login"))
