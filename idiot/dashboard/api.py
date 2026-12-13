@@ -1,5 +1,6 @@
 """JSON endpoints the page polls."""
 
+import json
 import time
 from pathlib import Path
 
@@ -39,6 +40,30 @@ async def status(request: web.Request) -> web.Response:
         app[CLIENT_KEY], app[REDIS_KEY], app[VOICE_SESSIONS_KEY], _selected_guild(request),
         app[STARTED_AT_KEY], app[LOG_PATH_KEY], time.time(),
     ))
+
+
+def _bad_request(message: str) -> web.HTTPBadRequest:
+    return web.HTTPBadRequest(text=json.dumps({"error": message}), content_type="application/json")
+
+
+async def json_body(request: web.Request) -> dict:
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        raise _bad_request("body must be JSON") from None
+    if not isinstance(body, dict):
+        raise _bad_request("body must be a JSON object")
+    return body
+
+
+def guild_from(request: web.Request, raw) -> int:
+    """A server both Jay and the bot are in, or a 400."""
+    if not isinstance(raw, str) or not raw.isdecimal():
+        raise _bad_request("bad server id")
+    guild_id = int(raw)
+    if guild_id not in request[SESSION_KEY].guild_ids or request.app[CLIENT_KEY].get_guild(guild_id) is None:
+        raise _bad_request("unknown server")
+    return guild_id
 
 
 def _selected_guild(request: web.Request) -> int | None:
