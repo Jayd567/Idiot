@@ -6,6 +6,7 @@ import time
 
 import discord
 
+from idiot import settings
 from idiot.chat.budget import check_spam, mention_bucket, spam_lockout_minutes_left
 from idiot.chat.context import build_context, get_profile_context, strip_mentions
 from idiot.chat.links import fetch_link_summary
@@ -15,8 +16,6 @@ from idiot.chat.replies import ask_claude
 from idiot.client import client
 from idiot.config import (
     MAX_IMAGES_PER_REQUEST,
-    MENTION_BUDGET_EXEMPT_USER_IDS,
-    MENTION_HOURLY_BUDGET_USD,
     URL_RE,
     YOUTUBE_RE,
 )
@@ -53,7 +52,7 @@ async def on_message(message: discord.Message):
 
     # Spam lockout, then hourly spend limit -- both checked before any
     # context gathering, so a rate-limited user costs nothing at all.
-    if message.author.id not in MENTION_BUDGET_EXEMPT_USER_IDS:
+    if message.author.id not in settings.get("mention_budget_exempt_user_ids"):
         locked_out, just_locked = check_spam(message.author.id)
         if locked_out:
             if just_locked:
@@ -68,7 +67,7 @@ async def on_message(message: discord.Message):
             return
 
         bucket = mention_bucket(message.author.id)
-        if bucket[1] >= MENTION_HOURLY_BUDGET_USD:
+        if bucket[1] >= settings.get("mention_hourly_budget_usd"):
             if not bucket[2]:
                 bucket[2] = True
                 minutes_left = max(1, int((3600 - time.time() % 3600) // 60))

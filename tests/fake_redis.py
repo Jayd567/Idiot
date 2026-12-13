@@ -8,6 +8,10 @@ class FakeRedis:
     async def ping(self):
         return True
 
+    async def hincrbyfloat(self, key, field, amount):
+        fields = self.data.setdefault(key, {})
+        fields[field] = float(fields.get(field, 0)) + amount
+
     async def get(self, key):
         value = self.data.get(key)
         return None if value is None else str(value).encode()
