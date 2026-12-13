@@ -7,7 +7,7 @@ import logging
 import discord
 from discord import app_commands
 
-from idiot import logs, settings, spend
+from idiot import command_switches, logs, settings, spend
 from idiot.chat.handler import on_message
 from idiot.client import client, tree
 from idiot.command_sync import sync_commands
@@ -43,8 +43,14 @@ def load_features() -> None:
     for name in FEATURES:
         try:
             module = importlib.import_module(name)
+            before = {command.name for command in tree.get_commands()}
             module.register(tree)
             _loaded_features.append(module)
+            # idiot.features.<group>.commands; moderation has no group and is never switched off.
+            parts = name.split(".")
+            if parts[1] == "features":
+                added = {command.name for command in tree.get_commands()} - before
+                command_switches.remember(parts[2], added)
         except Exception:
             log.exception("Failed to load %s", name)
 

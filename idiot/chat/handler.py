@@ -50,6 +50,9 @@ async def on_message(message: discord.Message):
             asyncio.create_task(session.maybe_comment_on_text_message(message))
         return
 
+    if not settings.guild_get(message.guild.id if message.guild else None, "chat_enabled"):
+        return
+
     # Spam lockout, then hourly spend limit -- both checked before any
     # context gathering, so a rate-limited user costs nothing at all.
     if message.author.id not in settings.get("mention_budget_exempt_user_ids"):
