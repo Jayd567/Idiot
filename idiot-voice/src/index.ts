@@ -22,6 +22,7 @@ import {
 import OpusScript from "opusscript";
 import { PassThrough } from "node:stream";
 import { RedisBridge } from "./redisBridge.js";
+import { startHeartbeat } from "./heartbeat.js";
 import type { InAudioHeader } from "./protocol.js";
 
 // .trim() matters here: a stray trailing \r (common when a .env gets
@@ -318,6 +319,7 @@ async function teardownSession(guildId: string): Promise<void> {
 
 client.once("ready", async () => {
   console.log(`[ready] Logged in as ${client.user?.tag}`);
+  startHeartbeat(REDIS_URL);
   await registerCommands();
 });
 
