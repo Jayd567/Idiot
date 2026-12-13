@@ -37,8 +37,20 @@ Fill in both `.env` files, then start everything:
 | `GEMINI_API_KEY` | `.env` | No | Turns on moderation |
 | `CLAUDE_MODEL` | `.env` | No | Defaults to `claude-haiku-4-5` |
 | `MENTION_HOURLY_BUDGET_USD` | `.env` | No | Claude spend per user per hour. Defaults to `0.05`. |
+| `DISCORD_CLIENT_SECRET` | `.env` | For the dashboard | Lets you log in to the dashboard with Discord |
+| `DASHBOARD_OWNER_ID` | `.env` | For the dashboard | Your Discord user ID. Nobody else can log in. |
+| `DASHBOARD_PORT` | `.env` | No | Defaults to `8080` |
 
 More settings live in `idiot/config.py` and each feature's `config.py`.
+
+## Dashboard
+
+A control panel at `http://localhost:8080`, only reachable from the computer running the bot.
+
+1. In the [Discord developer portal](https://discord.com/developers/applications), open your bot, go to **OAuth2**, and add `http://localhost:8080/auth/callback` under **Redirects**.
+2. Copy the **Client Secret** into `DISCORD_CLIENT_SECRET`.
+3. Put your own Discord user ID in `DASHBOARD_OWNER_ID` (turn on Developer Mode, right-click yourself, **Copy User ID**).
+4. Restart the bot and open the page. Use `localhost`, not `127.0.0.1`, or the login won't stick.
 
 ## Commands
 
