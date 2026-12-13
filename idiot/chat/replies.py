@@ -3,8 +3,9 @@
 import asyncio
 import logging
 
-from idiot.chat.budget import record_mention_spend, usage_cost_usd
-from idiot.claude import client_anthropic
+from idiot.chat.budget import record_mention_spend
+from idiot.claude import create_message
+from idiot.spend import usage_cost_usd
 from idiot.config import CLAUDE_MODEL
 from idiot.prompt import SYSTEM_PROMPT, current_time_note
 
@@ -41,7 +42,8 @@ def _call_claude(
             ),
         }
     )
-    return client_anthropic.messages.create(
+    return create_message(
+        "mention",
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,

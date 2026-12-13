@@ -8,7 +8,7 @@ import time
 import discord
 
 from idiot.chat.context import strip_mentions
-from idiot.claude import client_anthropic
+from idiot.claude import create_message
 from idiot.config import (
     CLAUDE_MODEL,
     REACT_CHANCE,
@@ -38,7 +38,8 @@ def _pick_reaction_emoji(text: str) -> str | None:
         "No other text, no explanation."
     )
     try:
-        response = client_anthropic.messages.create(
+        response = create_message(
+            "reaction",
             model=CLAUDE_MODEL,
             max_tokens=5,
             temperature=0.7,

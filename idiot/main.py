@@ -7,12 +7,13 @@ import logging
 import discord
 from discord import app_commands
 
-from idiot import logs
+from idiot import logs, settings, spend
 from idiot.chat.handler import on_message
 from idiot.client import client, tree
 from idiot.command_sync import sync_commands
 from idiot.config import DISCORD_TOKEN
 from idiot.dashboard import server as dashboard
+from idiot.redis_client import quick_redis
 from idiot.voice import bridge
 from idiot.voice.events import on_voice_state_update
 
@@ -53,6 +54,12 @@ def _start_background_tasks() -> None:
     if _background_tasks:
         return
     jobs = [bridge.start(client), dashboard.start(client)]
+    try:
+        redis = quick_redis()
+    except ValueError:
+        log.exception("REDIS_URL is invalid, so spend history and saved settings are off")
+    else:
+        jobs += [settings.load_forever(redis), spend.flush_forever(redis)]
     for module in _loaded_features:
         if hasattr(module, "start_background_tasks"):
             jobs.append(module.start_background_tasks(client, log))

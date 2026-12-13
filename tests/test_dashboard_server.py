@@ -15,6 +15,7 @@ from aiohttp.test_utils import AioHTTPTestCase
 
 from idiot.dashboard import config, server
 from idiot.dashboard.status import collect_status
+from idiot.redis_client import quick_redis
 from tests.fake_redis import FakeRedis
 from tests.test_dashboard_auth import FakeOAuth
 from tests.test_dashboard_status import FakeClient
@@ -90,7 +91,7 @@ class BadSettingsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Dashboard off", logs.output[0])
 
     async def test_redis_down_fails_fast(self):
-        redis = server.dashboard_redis(f"redis://127.0.0.1:{closed_port()}")
+        redis = quick_redis(f"redis://127.0.0.1:{closed_port()}")
         started = time.monotonic()
         status = await collect_status(bot(), redis, {}, None, 0.0, Path("no/such.log"), time.time())
         self.assertFalse(status["redis"]["online"])

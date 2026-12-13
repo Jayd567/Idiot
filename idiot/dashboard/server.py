@@ -1,15 +1,14 @@
 """Builds the dashboard app and serves it on localhost alongside the bot."""
 
 import logging
-import os
 import time
 from pathlib import Path
 
-import redis.asyncio as aioredis
 from aiohttp import web
 
 from idiot.dashboard import api, auth, config, sessions
 from idiot.dashboard.oauth import DiscordOAuth
+from idiot.redis_client import quick_redis
 
 log = logging.getLogger("claude-bot")
 
@@ -29,11 +28,6 @@ async def _add_security_headers(request: web.Request, response: web.StreamRespon
 
 async def _index(request: web.Request) -> web.FileResponse:
     return web.FileResponse(STATIC_DIR / "index.html")
-
-
-def dashboard_redis(url: str):
-    # Fail in under a second when Redis is down; the defaults retry for about 4 s per poll.
-    return aioredis.from_url(url, socket_connect_timeout=0.5, socket_timeout=1, retry=None)
 
 
 def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: float, log_path: Path) -> web.Application:
@@ -75,7 +69,7 @@ async def start(client) -> None:
     try:
         app = build_app(
             client,
-            dashboard_redis(os.environ.get("REDIS_URL", "redis://localhost:6379")),
+            quick_redis(),
             DiscordOAuth(client.application_id, config.CLIENT_SECRET),
             sessions.load_secret(config.SECRET_PATH),
             time.time(),
