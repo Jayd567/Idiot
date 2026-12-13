@@ -1,0 +1,82 @@
+"""The Moderation page's endpoints."""
+
+import re
+
+from aiohttp import web
+
+from idiot.dashboard.api import CLIENT_KEY, guild_from, json_body
+from idiot.dashboard.auth import SESSION_KEY
+from idiot.moderation import engine
+from idiot.moderation.lockdown import locked_channels, set_locked
+
+routes = web.RouteTableDef()
+
+DECISION_ID = re.compile(r"[0-9a-f]{12}")
+FEEDBACK_OUTCOMES = {"confirmed", "false_positive"}
+CASE_FIELDS = ("id", "action", "confidence", "category", "reasoning", "author_name", "content", "created_at", "outcome")
+
+
+def _channel_name(client, channel_id) -> str | None:
+    channel = client.get_channel(channel_id) if channel_id else None
+    return channel.name if channel is not None else None
+
+
+@routes.get("/api/moderation")
+async def show(request: web.Request) -> web.Response:
+    client = request.app[CLIENT_KEY]
+    guild = client.get_guild(guild_from(request, request.query.get("guild")))
+    log_channel_id = engine.MODERATION_LOG_CHANNEL_ID
+    cases = [
+        {**{field: case.get(field) for field in CASE_FIELDS}, "channel_name": _channel_name(client, case.get("channel_id"))}
+        for case in await engine.recent_decisions(guild.id)
+    ]
+    return web.json_response({
+        "log_channel": {
+            "id": str(log_channel_id) if log_channel_id else None,
+            "name": _channel_name(client, log_channel_id),
+        },
+        "channels": [{"id": str(c.id), "name": c.name} for c in guild.text_channels],
+        "lockdown": {"locked": locked_channels(guild), "total": len(guild.text_channels)},
+        "cases": cases,
+    })
+
+
+@routes.post("/api/moderation/log-channel")
+async def set_log_channel(request: web.Request) -> web.Response:
+    body = await json_body(request)
+    guild = request.app[CLIENT_KEY].get_guild(guild_from(request, body.get("guild")))
+    raw = body.get("channel_id")
+    channel = next((c for c in guild.text_channels if str(c.id) == raw), None)
+    if channel is None:
+        return web.json_response({"error": "That isn't a text channel in this server"}, status=400)
+    engine.set_log_channel(channel.id)
+    return web.json_response({"ok": True})
+
+
+@routes.post("/api/moderation/lockdown")
+async def lockdown(request: web.Request) -> web.Response:
+    body = await json_body(request)
+    client = request.app[CLIENT_KEY]
+    guild = client.get_guild(guild_from(request, body.get("guild")))
+    action = body.get("action")
+    if action not in ("lock", "unlock"):
+        return web.json_response({"error": "action must be lock or unlock"}, status=400)
+    name = request[SESSION_KEY].name
+    changed, failed = await set_locked(guild, action == "lock", f"Dashboard {action} by {name}")
+    await engine.post_mod_alert(
+        client, f"🔒 Server **{action}ed** from the dashboard by {name} ({changed} channel(s) affected).",
+    )
+    return web.json_response({"changed": changed, "failed": failed})
+
+
+@routes.post("/api/moderation/feedback")
+async def feedback(request: web.Request) -> web.Response:
+    body = await json_body(request)
+    decision_id, outcome = body.get("decision_id"), body.get("outcome")
+    if not isinstance(decision_id, str) or not DECISION_ID.fullmatch(decision_id) or outcome not in FEEDBACK_OUTCOMES:
+        return web.json_response({"error": "bad case or outcome"}, status=400)
+    session = request[SESSION_KEY]
+    labeled, _ = await engine._label_decision(decision_id, outcome, session.user_id, f"{session.name} (dashboard)")
+    if not labeled:
+        return web.json_response({"error": "That case has expired"}, status=404)
+    return web.json_response({"ok": True})
