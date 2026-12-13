@@ -6,9 +6,10 @@ from pathlib import Path
 
 from aiohttp import web
 
-from idiot.dashboard import api, auth, config, sessions, spending
+from idiot.dashboard import api, auth, config, guild_settings, sessions, spending
 from idiot.dashboard.oauth import DiscordOAuth
 from idiot.redis_client import quick_redis
+from idiot.voice.bridge import redis_voice_sessions
 
 log = logging.getLogger("claude-bot")
 
@@ -47,13 +48,12 @@ def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: flo
     app[api.REDIS_KEY] = redis
     app[api.STARTED_AT_KEY] = started_at
     app[api.LOG_PATH_KEY] = log_path
-    # Imported here: the voice package pulls in audio libraries the tests don't need.
-    from idiot.voice.bridge import redis_voice_sessions
     app[api.VOICE_SESSIONS_KEY] = redis_voice_sessions
 
     app.add_routes(auth.routes)
     app.add_routes(api.routes)
     app.add_routes(spending.routes)
+    app.add_routes(guild_settings.routes)
     app.router.add_get("/", _index)
     app.router.add_get("/favicon.ico", _no_favicon)
     app.router.add_static("/static/", STATIC_DIR)

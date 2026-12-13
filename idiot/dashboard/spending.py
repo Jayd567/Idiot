@@ -1,7 +1,6 @@
 """The Spending & limits page's endpoints."""
 
 import datetime
-import json
 import time
 
 from aiohttp import web
@@ -9,7 +8,7 @@ from redis.exceptions import RedisError
 
 from idiot import settings, spend
 from idiot.chat import budget
-from idiot.dashboard.api import CLIENT_KEY, REDIS_KEY
+from idiot.dashboard.api import CLIENT_KEY, REDIS_KEY, json_body
 
 routes = web.RouteTableDef()
 
@@ -66,19 +65,9 @@ async def overview(request: web.Request) -> web.Response:
     })
 
 
-async def _json_body(request: web.Request) -> dict:
-    try:
-        body = await request.json()
-    except json.JSONDecodeError:
-        raise web.HTTPBadRequest(text='{"error": "body must be JSON"}', content_type="application/json")
-    if not isinstance(body, dict):
-        raise web.HTTPBadRequest(text='{"error": "body must be a JSON object"}', content_type="application/json")
-    return body
-
-
 @routes.post("/api/spending/settings")
 async def save_settings(request: web.Request) -> web.Response:
-    body = await _json_body(request)
+    body = await json_body(request)
     try:
         await settings.save(request.app[REDIS_KEY], body)
     except settings.SettingsError as exc:
@@ -89,7 +78,7 @@ async def save_settings(request: web.Request) -> web.Response:
 
 
 async def _user_id(request: web.Request) -> int:
-    raw = (await _json_body(request)).get("user_id")
+    raw = (await json_body(request)).get("user_id")
     if not isinstance(raw, str) or not raw.isdigit():
         raise web.HTTPBadRequest(text='{"error": "bad user id"}', content_type="application/json")
     return int(raw)
