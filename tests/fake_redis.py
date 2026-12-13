@@ -1,5 +1,7 @@
 """Just enough of redis.asyncio, in memory, to test the economy offline."""
 
+from fnmatch import fnmatchcase
+
 
 class FakeRedis:
     def __init__(self):
@@ -51,6 +53,11 @@ class FakeRedis:
 
     async def hgetall(self, key):
         return dict(self.data.get(key, {}))
+
+    async def scan_iter(self, match="*"):
+        for key in list(self.data):
+            if fnmatchcase(key, match):
+                yield key
 
     async def sadd(self, key, member):
         self.data.setdefault(key, set()).add(member)

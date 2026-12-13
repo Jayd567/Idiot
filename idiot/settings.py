@@ -1,7 +1,8 @@
-"""Rate-limit settings the dashboard can change while the bot runs.
+"""Settings the dashboard can change while the bot runs.
 
-Defaults come from idiot/config.py. Saved values live in Redis and in memory,
-so the bot reads them without waiting on anything.
+Global ones (rate limits) and per-server ones (feature switches, voice,
+moderation). Defaults come from idiot/config.py. Saved values live in Redis
+and in memory, so the bot reads them without waiting on anything.
 """
 
 import asyncio
@@ -33,16 +34,18 @@ class Field:
     parse: Callable[[object], object]
 
 
-def _money(value) -> float:
-    if isinstance(value, bool):
-        raise ValueError("must be a number")
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        raise ValueError("must be a number") from None
-    if math.isnan(number) or not 0 <= number <= 10:
-        raise ValueError("must be between 0 and 10")
-    return number
+def _between(low: float, high: float) -> Callable[[object], float]:
+    def parse(value) -> float:
+        if isinstance(value, bool):
+            raise ValueError("must be a number")
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError("must be a number") from None
+        if math.isnan(number) or not low <= number <= high:
+            raise ValueError(f"must be between {low:g} and {high:g}")
+        return number
+    return parse
 
 
 def _whole(low: int, high: int) -> Callable[[object], int]:
@@ -64,16 +67,67 @@ def _user_ids(value) -> list[int]:
     return [int(str(v).strip()) for v in value]
 
 
+def _switch(value) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError("must be on or off")
+    return value
+
+
+def _choice(options: tuple[str, ...]) -> Callable[[object], str]:
+    def parse(value) -> str:
+        if value not in options:
+            raise ValueError("isn't one of the choices")
+        return value
+    return parse
+
+
 FIELDS = {
-    "mention_hourly_budget_usd": Field(config.MENTION_HOURLY_BUDGET_USD, _money),
+    "mention_hourly_budget_usd": Field(config.MENTION_HOURLY_BUDGET_USD, _between(0, 10)),
     "mention_budget_exempt_user_ids": Field(sorted(config.MENTION_BUDGET_EXEMPT_USER_IDS), _user_ids),
     "mention_spam_max": Field(config.MENTION_SPAM_MAX, _whole(2, 100)),
     "mention_spam_window_seconds": Field(config.MENTION_SPAM_WINDOW_SECONDS, _whole(10, 3600)),
     "mention_spam_lockout_seconds": Field(config.MENTION_SPAM_LOCKOUT_SECONDS, _whole(60, 86400)),
 }
 
+GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities")
+
+TTS_VOICES = (
+    "en-US-GuyNeural", "en-US-ChristopherNeural", "en-US-EricNeural", "en-US-AriaNeural",
+    "en-US-JennyNeural", "en-GB-RyanNeural", "en-AU-WilliamNeural",
+)
+if config.EDGE_TTS_VOICE not in TTS_VOICES:
+    TTS_VOICES = (config.EDGE_TTS_VOICE, *TTS_VOICES)
+
+_percent = _between(0, 100)
+
+GUILD_FIELDS = {
+    "chat_enabled": Field(True, _switch),
+    "reactions_enabled": Field(True, _switch),
+    "voice_enabled": Field(True, _switch),
+    **{f"group_{group}": Field(True, _switch) for group in GROUPS},
+    "voice_replies_enabled": Field(True, _switch),
+    "voice_event_comment_chance": Field(config.VOICE_EVENT_COMMENT_CHANCE, _between(0, 1)),
+    "text_spillover_chance": Field(config.TEXT_SPILLOVER_CHANCE, _between(0, 1)),
+    "tts_voice": Field(config.EDGE_TTS_VOICE, _choice(TTS_VOICES)),
+    "moderation_enabled": Field(config.MODERATION_ENABLED, _switch),
+    "mod_flag_threshold": Field(config.MODERATION_FLAG_THRESHOLD, _percent),
+    "mod_delete_threshold": Field(config.MODERATION_DELETE_THRESHOLD, _percent),
+    "quarantine_enabled": Field(config.QUARANTINE_ENABLED, _switch),
+    "quarantine_threshold": Field(config.QUARANTINE_THRESHOLD, _percent),
+    "image_moderation_enabled": Field(config.IMAGE_MODERATION_ENABLED, _switch),
+    "raid_detection_enabled": Field(config.RAID_DETECTION_ENABLED, _switch),
+    "shadow_mode_enabled": Field(config.SHADOW_MODE_ENABLED, _switch),
+}
+
+THRESHOLD_ORDER_ERRORS = {
+    "mod_flag_threshold": "must be at or below the delete threshold",
+    "mod_delete_threshold": "must be between the flag and quarantine thresholds",
+    "quarantine_threshold": "must be at or above the delete threshold",
+}
+
 # Only values that were saved; anything missing falls back to its default.
 _values: dict[str, object] = {}
+_guild_values: dict[int, dict[str, object]] = {}
 
 
 def get(name: str):
@@ -84,14 +138,26 @@ def current() -> dict:
     return {name: get(name) for name in FIELDS}
 
 
-def validate(values: dict) -> tuple[dict, dict]:
+def guild_key(guild_id: int) -> str:
+    return f"dashboard:settings:{guild_id}"
+
+
+def guild_get(guild_id: int | None, name: str):
+    return _guild_values.get(guild_id, {}).get(name, GUILD_FIELDS[name].default)
+
+
+def guild_current(guild_id: int) -> dict:
+    return {name: guild_get(guild_id, name) for name in GUILD_FIELDS}
+
+
+def validate(values: dict, fields: dict[str, Field] = FIELDS) -> tuple[dict, dict]:
     clean, errors = {}, {}
     for name, value in values.items():
-        if name not in FIELDS:
+        if name not in fields:
             errors[name] = "unknown setting"
             continue
         try:
-            clean[name] = FIELDS[name].parse(value)
+            clean[name] = fields[name].parse(value)
         except ValueError as exc:
             errors[name] = str(exc)
     return ({} if errors else clean), errors
@@ -106,15 +172,47 @@ async def save(redis, values: dict) -> dict:
     return current()
 
 
-async def load(redis) -> None:
-    for raw_name, raw_value in (await redis.hgetall(KEY)).items():
-        name = raw_name.decode() if isinstance(raw_name, bytes) else raw_name
-        if name not in FIELDS:
+def _threshold_errors(guild_id: int, changed: dict) -> dict:
+    merged = {**guild_current(guild_id), **changed}
+    if merged["mod_flag_threshold"] <= merged["mod_delete_threshold"] <= merged["quarantine_threshold"]:
+        return {}
+    return {name: message for name, message in THRESHOLD_ORDER_ERRORS.items() if name in changed}
+
+
+async def save_guild(redis, guild_id: int, values: dict) -> dict:
+    clean, errors = validate(values, GUILD_FIELDS)
+    errors = errors or _threshold_errors(guild_id, clean)
+    if errors:
+        raise SettingsError(errors)
+    await redis.hset(guild_key(guild_id), mapping={name: json.dumps(value) for name, value in clean.items()})
+    _guild_values.setdefault(guild_id, {}).update(clean)
+    return guild_current(guild_id)
+
+
+def _text(raw) -> str:
+    return raw.decode() if isinstance(raw, bytes) else raw
+
+
+def _parse_saved(saved: dict, fields: dict[str, Field]) -> dict:
+    values = {}
+    for raw_name, raw_value in saved.items():
+        name = _text(raw_name)
+        if name not in fields:
             continue
         try:
-            _values[name] = FIELDS[name].parse(json.loads(raw_value))
+            values[name] = fields[name].parse(json.loads(raw_value))
         except ValueError:
             log.warning("Ignoring saved setting %s=%r, it isn't valid", name, raw_value)
+    return values
+
+
+async def load(redis) -> None:
+    _values.update(_parse_saved(await redis.hgetall(KEY), FIELDS))
+    async for raw_key in redis.scan_iter(match="dashboard:settings:*"):
+        suffix = _text(raw_key).rpartition(":")[2]
+        if suffix.isdecimal():
+            guild_id = int(suffix)
+            _guild_values[guild_id] = _parse_saved(await redis.hgetall(raw_key), GUILD_FIELDS)
 
 
 async def load_forever(redis) -> None:

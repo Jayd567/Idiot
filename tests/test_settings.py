@@ -2,6 +2,7 @@
 
 Run from the repo root: python -m unittest
 """
+import json
 import unittest
 
 from idiot import config, settings
@@ -78,3 +79,47 @@ class SettingsTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuildSettingsTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        settings._values.clear()
+        settings._guild_values.clear()
+        self.addCleanup(settings._values.clear)
+        self.addCleanup(settings._guild_values.clear)
+
+    async def test_guild_get_without_saved_values_uses_defaults(self):
+        self.assertIs(settings.guild_get(1, "chat_enabled"), True)
+        self.assertEqual(settings.guild_get(None, "mod_flag_threshold"), config.MODERATION_FLAG_THRESHOLD)
+
+    async def test_save_guild_is_per_server(self):
+        redis = FakeRedis()
+        await settings.save_guild(redis, 1, {"group_gambling": False})
+        self.assertIs(settings.guild_get(1, "group_gambling"), False)
+        self.assertIs(settings.guild_get(2, "group_gambling"), True)
+        self.assertEqual(json.loads((await redis.hgetall("dashboard:settings:1"))["group_gambling"]), False)
+
+    async def test_switches_must_be_true_or_false(self):
+        with self.assertRaises(settings.SettingsError) as caught:
+            await settings.save_guild(FakeRedis(), 1, {"chat_enabled": "no"})
+        self.assertIn("chat_enabled", caught.exception.errors)
+
+    async def test_chance_and_voice_validated(self):
+        _, errors = settings.validate({"text_spillover_chance": 1.5, "tts_voice": "nope"}, settings.GUILD_FIELDS)
+        self.assertEqual(set(errors), {"text_spillover_chance", "tts_voice"})
+
+    async def test_threshold_order_checked_against_saved_values(self):
+        redis = FakeRedis()
+        await settings.save_guild(redis, 1, {"mod_delete_threshold": 50, "quarantine_threshold": 90})
+        with self.assertRaises(settings.SettingsError) as caught:
+            await settings.save_guild(redis, 1, {"mod_flag_threshold": 80})
+        self.assertEqual(caught.exception.errors, {"mod_flag_threshold": "must be at or below the delete threshold"})
+        self.assertEqual(settings.guild_get(1, "mod_flag_threshold"), config.MODERATION_FLAG_THRESHOLD)
+
+    async def test_load_reads_every_server(self):
+        redis = FakeRedis()
+        await redis.hset("dashboard:settings:7", mapping={"voice_enabled": "false"})
+        await redis.hset("dashboard:settings:global", mapping={"mention_spam_max": "9"})
+        await settings.load(redis)
+        self.assertIs(settings.guild_get(7, "voice_enabled"), False)
+        self.assertEqual(settings.get("mention_spam_max"), 9)

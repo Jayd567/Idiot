@@ -29,6 +29,16 @@ from dataclasses import dataclass
 import discord
 
 from idiot import ROOT
+from idiot.config import (
+    IMAGE_MODERATION_ENABLED,
+    MODERATION_DELETE_THRESHOLD,
+    MODERATION_ENABLED,
+    MODERATION_FLAG_THRESHOLD,
+    QUARANTINE_ENABLED,
+    QUARANTINE_THRESHOLD,
+    RAID_DETECTION_ENABLED,
+    SHADOW_MODE_ENABLED,
+)
 
 log = logging.getLogger("claude-bot")
 
@@ -53,12 +63,9 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 # TWEAK LATER: action tiers, as percentages (0-100) of Gemini's own
 # reported confidence that a message violates MODERATION_POLICY below.
-MODERATION_DELETE_THRESHOLD = float(os.environ.get("MODERATION_DELETE_THRESHOLD", "70"))
-MODERATION_FLAG_THRESHOLD = float(os.environ.get("MODERATION_FLAG_THRESHOLD", "20"))
 
 # Kill switch -- set MODERATION_ENABLED=false to disable the whole
 # feature without removing the hook.
-MODERATION_ENABLED = os.environ.get("MODERATION_ENABLED", "true").lower() not in ("false", "0", "no")
 
 # Where flagged messages (20-69% confidence) get posted for a human to
 # review, and where auto-deletions get logged. Set to a real channel ID
@@ -229,7 +236,6 @@ ACCOUNT_TRUST_WEIGHT = float(os.environ.get("ACCOUNT_TRUST_WEIGHT", "10"))
 # minute). Several different accounts posting near-identical content in a
 # short window is a strong signal on its own, independent of what any one
 # of those messages says.
-RAID_DETECTION_ENABLED = os.environ.get("RAID_DETECTION_ENABLED", "true").lower() not in ("false", "0", "no")
 
 # TWEAK LATER: how far back to look for other authors' similar messages.
 RAID_WINDOW_SECONDS = float(os.environ.get("RAID_WINDOW_SECONDS", "60"))
@@ -264,7 +270,6 @@ _raid_unavailable_logged_at = 0.0
 # retype it" recovery. If this should ever also delete, that has to be a
 # deliberate, separate decision later -- not a side effect of raising a
 # threshold.
-IMAGE_MODERATION_ENABLED = os.environ.get("IMAGE_MODERATION_ENABLED", "true").lower() not in ("false", "0", "no")
 
 # TWEAK LATER: confidence (0-100) above which an image gets posted to the
 # mod-log. Kept LOWER than MODERATION_FLAG_THRESHOLD (the text one) on
@@ -301,13 +306,11 @@ IMAGE_MODERATION_MAX_PER_MESSAGE = int(os.environ.get("IMAGE_MODERATION_MAX_PER_
 # Same logic applies to server-wide lockdown: raid signals spiking across
 # several channels at once posts an urgent alert (so a human can decide
 # fast), but /lockdown itself is always a manual command, never automatic.
-QUARANTINE_ENABLED = os.environ.get("QUARANTINE_ENABLED", "true").lower() not in ("false", "0", "no")
 
 # TWEAK LATER: confidence (0-100) above which a REGULAR (non-admin)
 # member gets auto-quarantined, not just have their message deleted. Set
 # well above MODERATION_DELETE_THRESHOLD on purpose -- this is the
 # "something is seriously wrong" tier, not the ordinary delete tier.
-QUARANTINE_THRESHOLD = float(os.environ.get("QUARANTINE_THRESHOLD", "95"))
 
 # Name of the role assigned to quarantined members. Created automatically
 # (with permission overwrites denying Send Messages/Add Reactions/
@@ -434,7 +437,6 @@ CROSS_CHANNEL_BONUS_WEIGHT = float(os.environ.get("CROSS_CHANNEL_BONUS_WEIGHT", 
 # every message that agrees with production anyway. Off by default,
 # since it only means something once you've actually set some SHADOW_*
 # values away from their live counterparts to test.
-SHADOW_MODE_ENABLED = os.environ.get("SHADOW_MODE_ENABLED", "false").lower() not in ("false", "0", "no")
 
 # Optional separate channel for shadow-mode divergence notes, so testing
 # a candidate config doesn't clutter the real mod-log. Falls back to the

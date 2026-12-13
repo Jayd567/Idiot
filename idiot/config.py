@@ -197,3 +197,14 @@ TEXT_SPILLOVER_COOLDOWN_SECONDS = 45
 # https://github.com/rany2/edge-tts#voice for the full voice list if you
 # want a different one.
 EDGE_TTS_VOICE = os.environ.get("EDGE_TTS_VOICE", "en-US-GuyNeural")
+
+# Moderation defaults. The dashboard can change each of these per server;
+# see idiot/moderation/engine.py for what they do.
+MODERATION_DELETE_THRESHOLD = float(os.environ.get("MODERATION_DELETE_THRESHOLD", "70"))
+MODERATION_FLAG_THRESHOLD = float(os.environ.get("MODERATION_FLAG_THRESHOLD", "20"))
+MODERATION_ENABLED = os.environ.get("MODERATION_ENABLED", "true").lower() not in ("false", "0", "no")
+RAID_DETECTION_ENABLED = os.environ.get("RAID_DETECTION_ENABLED", "true").lower() not in ("false", "0", "no")
+IMAGE_MODERATION_ENABLED = os.environ.get("IMAGE_MODERATION_ENABLED", "true").lower() not in ("false", "0", "no")
+QUARANTINE_ENABLED = os.environ.get("QUARANTINE_ENABLED", "true").lower() not in ("false", "0", "no")
+QUARANTINE_THRESHOLD = float(os.environ.get("QUARANTINE_THRESHOLD", "95"))
+SHADOW_MODE_ENABLED = os.environ.get("SHADOW_MODE_ENABLED", "false").lower() not in ("false", "0", "no")
