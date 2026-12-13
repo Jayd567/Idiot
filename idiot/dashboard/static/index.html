@@ -1,1 +1,79 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idiot</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img id="bot-avatar" class="avatar" alt="" hidden>
+      <span>Idiot</span>
+    </div>
+
+    <label class="picker">
+      <img id="guild-icon" class="avatar avatar-small" alt="" hidden>
+      <select id="guild-select" aria-label="Server"></select>
+    </label>
+
+    <div class="user">
+      <button id="user-button" class="user-button" type="button" aria-haspopup="menu" aria-expanded="false">
+        <img id="user-avatar" class="avatar" alt="" hidden>
+        <span id="user-name"></span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron-down"/></svg>
+      </button>
+      <div id="user-menu" class="menu" role="menu" hidden>
+        <button id="logout" type="button" role="menuitem">
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#log-out"/></svg>
+          Log out
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="offline-bar" class="offline-bar" hidden>Can't reach the bot</div>
+
+  <div class="layout">
+    <nav class="sidebar">
+      <a href="/" class="nav-item active" aria-current="page">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#layout-dashboard"/></svg>
+        Overview
+      </a>
+    </nav>
+
+    <main class="main">
+      <h1>Overview</h1>
+
+      <section class="cards">
+        <article class="card">
+          <h2>Bot</h2>
+          <p class="state"><span id="bot-dot" class="dot"></span><span id="bot-state">Loading</span></p>
+          <p id="bot-detail" class="detail"></p>
+          <p id="bot-uptime" class="detail"></p>
+        </article>
+
+        <article class="card">
+          <h2>Redis</h2>
+          <p class="state"><span id="redis-dot" class="dot"></span><span id="redis-state">Loading</span></p>
+        </article>
+
+        <article class="card">
+          <h2>Voice bridge</h2>
+          <p class="state"><span id="bridge-dot" class="dot"></span><span id="bridge-state">Loading</span></p>
+          <p id="bridge-detail" class="detail"></p>
+          <p id="call-detail" class="detail"></p>
+        </article>
+      </section>
+
+      <section class="card">
+        <h2>Recent problems</h2>
+        <ul id="problems" class="problems"></ul>
+        <p id="no-problems" class="detail" hidden>Nothing in the log.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
