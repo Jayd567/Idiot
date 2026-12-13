@@ -30,6 +30,15 @@ class DeadRedis:
     async def get(self, key):
         raise ConnectionError("down")
 
+    async def hincrbyfloat(self, key, field, amount):
+        raise ConnectionError("down")
+
+    async def hgetall(self, key):
+        raise ConnectionError("down")
+
+    async def hset(self, key, mapping):
+        raise ConnectionError("down")
+
 
 def call_in(channel_name):
     channel = types.SimpleNamespace(name=channel_name)

@@ -6,7 +6,7 @@ import logging
 import discord
 
 from idiot.chat.context import strip_mentions
-from idiot.claude import client_anthropic
+from idiot.claude import create_message
 from idiot.config import CLAUDE_MODEL, CONTEXT_MESSAGE_COUNT
 from idiot.prompt import SYSTEM_PROMPT, current_time_note
 
@@ -139,7 +139,8 @@ def _call_claude_voice(
         f'{history_block}'
         f'{speaker_awareness_note}\n\nRoast it / respond in character.'
     )
-    response = client_anthropic.messages.create(
+    response = create_message(
+        "voice",
         model=CLAUDE_MODEL,
         max_tokens=70,
         temperature=0.9,
@@ -230,7 +231,8 @@ def _call_claude_voice_event(
         f"anything to you, react to it out loud, in character."
         f"{participants_block}"
     )
-    response = client_anthropic.messages.create(
+    response = create_message(
+        "voice",
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,
@@ -272,7 +274,8 @@ def _call_claude_voice_farewell(participants_line: str) -> str:
     )
     participants_block = f"\n\n{participants_line}" if participants_line else ""
     prompt = f"You're about to leave this voice call.{participants_block}\n\nSay your exit line."
-    response = client_anthropic.messages.create(
+    response = create_message(
+        "voice",
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,
@@ -324,7 +327,8 @@ def _call_claude_voice_text_spillover(
         f'to it out loud anyway, in character.'
         f'{participants_block}'
     )
-    response = client_anthropic.messages.create(
+    response = create_message(
+        "voice",
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,
