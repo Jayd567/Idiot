@@ -9,12 +9,12 @@ from idiot.config import EDGE_TTS_VOICE
 log = logging.getLogger("claude-bot")
 
 
-async def synthesize_speech(text: str) -> bytes | None:
+async def synthesize_speech(text: str, voice: str = EDGE_TTS_VOICE) -> bytes | None:
     """Turn a reply into spoken audio (mp3 bytes) via Edge TTS. Returns
     None on failure so the caller can just skip playback rather than
     crash the voice session over a flaky TTS request."""
     try:
-        communicate = edge_tts.Communicate(text, EDGE_TTS_VOICE)
+        communicate = edge_tts.Communicate(text, voice)
         chunks = []
         async for chunk in communicate.stream():
             if chunk.get("type") == "audio":
