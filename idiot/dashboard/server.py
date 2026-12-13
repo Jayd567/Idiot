@@ -6,7 +6,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from idiot.dashboard import api, auth, config, sessions
+from idiot.dashboard import api, auth, config, sessions, spending
 from idiot.dashboard.oauth import DiscordOAuth
 from idiot.redis_client import quick_redis
 
@@ -48,6 +48,7 @@ def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: flo
 
     app.add_routes(auth.routes)
     app.add_routes(api.routes)
+    app.add_routes(spending.routes)
     app.router.add_get("/", _index)
     app.router.add_static("/static/", STATIC_DIR)
     return app

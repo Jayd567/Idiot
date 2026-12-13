@@ -90,6 +90,13 @@ async def flush_forever(redis) -> None:
                 log.warning("Couldn't save spend to Redis, keeping it in memory (%s)", exc)
 
 
+def pending_since(start: float) -> float:
+    """Dollars not yet in Redis, from the hour containing `start` onwards."""
+    first_hour = int(start // 3600)
+    with _lock:
+        return sum(cost for (hour, _), cost in _pending.items() if hour >= first_hour)
+
+
 def _empty() -> dict:
     return dict.fromkeys(SOURCES, 0.0)
 
