@@ -12,6 +12,7 @@ import time
 
 from redis.exceptions import RedisError
 
+from idiot import notify, settings
 from idiot.config import (
     PRICE_CACHE_READ_PER_MTOK,
     PRICE_CACHE_WRITE_PER_MTOK,
@@ -84,6 +85,7 @@ async def flush_forever(redis) -> None:
         await asyncio.sleep(FLUSH_SECONDS)
         try:
             await flush(redis)
+            await check_daily_limit(redis, time.time())
         except (RedisError, OSError) as exc:
             if time.monotonic() - last_error_log >= ERROR_LOG_EVERY_SECONDS:
                 last_error_log = time.monotonic()
@@ -123,6 +125,21 @@ async def hourly_totals(redis, now: float, hours: int = 24) -> list[dict]:
         if hour in by_hour:
             by_hour[hour][source] += cost
     return result
+
+
+async def check_daily_limit(redis, now: float) -> None:
+    limit = settings.get("notify_daily_spend_usd")
+    if not limit:
+        return
+    today = (await daily_totals(redis, now, days=1))[0]
+    total = sum(today[source] for source in SOURCES)
+    if total <= limit:
+        return
+    # In Redis rather than memory, so a restart doesn't send it again.
+    key = f"dashboard:notified:daily-spend:{today['day']}"
+    if await redis.setnx(key, "1"):
+        await redis.expire(key, 2 * 86400)
+        notify.send("daily_spend", f"Claude spend today is ${total:.2f}, over the ${limit:.2f} limit")
 
 
 async def daily_totals(redis, now: float, days: int = 30) -> list[dict]:
