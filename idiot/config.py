@@ -207,4 +207,7 @@ RAID_DETECTION_ENABLED = os.environ.get("RAID_DETECTION_ENABLED", "true").lower(
 IMAGE_MODERATION_ENABLED = os.environ.get("IMAGE_MODERATION_ENABLED", "true").lower() not in ("false", "0", "no")
 QUARANTINE_ENABLED = os.environ.get("QUARANTINE_ENABLED", "true").lower() not in ("false", "0", "no")
 QUARANTINE_THRESHOLD = float(os.environ.get("QUARANTINE_THRESHOLD", "95"))
+# Lets the bot see members join, for raid detection. Turn on "Server Members
+# Intent" in the Discord Developer Portal first, or the bot can't log in.
+MEMBERS_INTENT = os.environ.get("MEMBERS_INTENT", "false").lower() in ("true", "1", "yes")
 SHADOW_MODE_ENABLED = os.environ.get("SHADOW_MODE_ENABLED", "false").lower() not in ("false", "0", "no")

@@ -48,8 +48,13 @@ window.GuildSettings = (() => {
   function fillForm(form, values) {
     for (const input of form.elements) {
       if (!input.name || !(input.name in values)) continue;
+      const value = values[input.name];
       const scale = Number(input.dataset.scale || 1);
-      input.value = scale === 1 ? values[input.name] : Math.round(values[input.name] * scale);
+      if (Array.isArray(value)) {
+        input.value = value.join("\n");
+      } else {
+        input.value = scale === 1 ? value : Math.round(value * scale);
+      }
     }
   }
 

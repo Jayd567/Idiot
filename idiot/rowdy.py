@@ -121,6 +121,12 @@ async def read_days(redis, guild_id: int, now: float, days: int = DAYS) -> list[
     ]
 
 
+async def user_score(redis, guild_id: int, user_id: int, now: float) -> float:
+    """One member's score over the last 30 days, as on the Rowdiness page."""
+    days = await read_days(redis, guild_id, now)
+    return sum(fields.get(f"u:{user_id}:score", 0.0) for _, fields in days)
+
+
 def daily_actions(days_data) -> list[dict]:
     return [
         {"day": day, **{action: int(fields.get(f"a:{action}", 0)) for action in ACTION_WEIGHTS}}
