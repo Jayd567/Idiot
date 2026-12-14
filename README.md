@@ -56,6 +56,8 @@ If the bot logs "couldn't open port 8080", something else on the computer has th
 
 Features, Voice and Moderation settings are per server, picked at the top of the page, and apply without a restart. The moderation values in `.env` (such as `MODERATION_FLAG_THRESHOLD`) are now the defaults a server starts with. The mod-log channel is still one channel for every server.
 
+The Rowdiness page ranks members by how often, and how surely, moderation acted on them in the last 30 days, with spam lockouts alongside. It starts empty and fills from the moment this version runs. The Logs page shows the end of `logs/bot.log` and `idiot-voice/logs/idiot-voice.log`.
+
 ## Commands
 
 | Category | Commands |
