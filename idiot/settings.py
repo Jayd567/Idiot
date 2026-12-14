@@ -86,6 +86,7 @@ NOTIFY_DM_DEFAULTS = {
     "spam_lockout": False,
     "over_budget": False,
     "daily_spend": True,
+    "spend_cap": True,
     "raid": True,
     "quarantine": True,
     "log_error": False,
@@ -100,6 +101,9 @@ FIELDS = {
     **{f"notify_dm_{kind}": Field(default, _switch) for kind, default in NOTIFY_DM_DEFAULTS.items()},
     # 0 turns the daily spend notification off.
     "notify_daily_spend_usd": Field(5.0, _between(0, 1000)),
+    # Hard stops on Claude spend. 0 turns either off.
+    "daily_server_cap_usd": Field(1.0, _between(0, 10)),
+    "weekly_cap_usd": Field(4.0, _between(0, 70)),
 }
 
 GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities")
@@ -176,8 +180,17 @@ def validate(values: dict, fields: dict[str, Field] = FIELDS) -> tuple[dict, dic
     return ({} if errors else clean), errors
 
 
+def _cap_errors(sent: dict) -> dict:
+    merged = {**current(), **sent}
+    daily, weekly = merged["daily_server_cap_usd"], merged["weekly_cap_usd"]
+    if daily and weekly and weekly < daily:
+        return {"weekly_cap_usd": "Must be at least the daily cap per server"}
+    return {}
+
+
 async def save(redis, values: dict) -> dict:
     clean, errors = validate(values)
+    errors = errors or _cap_errors(clean)
     if errors:
         raise SettingsError(errors)
     await redis.hset(KEY, mapping={name: json.dumps(value) for name, value in clean.items()})
