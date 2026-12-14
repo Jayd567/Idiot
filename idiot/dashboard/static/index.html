@@ -15,6 +15,7 @@
   <script src="/static/rowdiness.js" defer></script>
   <script src="/static/logs.js" defer></script>
   <script src="/static/notifications.js" defer></script>
+  <script src="/static/servers.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -28,6 +29,11 @@
       <img id="guild-icon" class="avatar avatar-small" alt="" hidden>
       <select id="guild-select" aria-label="Server"></select>
     </label>
+
+    <a href="#servers" class="button add-server">
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>
+      Add to server
+    </a>
 
     <div class="bell">
       <button id="bell-button" class="bell-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">
@@ -63,6 +69,10 @@
       <a href="#overview" class="nav-item" data-view="overview">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#layout-dashboard"/></svg>
         Overview
+      </a>
+      <a href="#servers" class="nav-item" data-view="servers">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#server"/></svg>
+        Servers
       </a>
       <a href="#spending" class="nav-item" data-view="spending">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#wallet"/></svg>
@@ -145,6 +155,43 @@
           <h2>Recent problems</h2>
           <ul id="problems" class="problems"></ul>
           <p id="no-problems" class="detail" hidden>Nothing in the log.</p>
+        </section>
+      </section>
+
+      <section id="view-servers" class="view" hidden>
+        <h1>Servers</h1>
+
+        <div class="cards">
+          <article class="card">
+            <h2>Servers</h2>
+            <p id="servers-count" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Members</h2>
+            <p id="servers-members" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Flags today</h2>
+            <p id="servers-flags" class="stat-value">-</p>
+            <p id="servers-flags-note" class="detail" hidden>Needs Redis</p>
+          </article>
+          <article class="card">
+            <h2>In calls</h2>
+            <p id="servers-calls" class="stat-value">-</p>
+          </article>
+        </div>
+
+        <section class="card">
+          <h2>Add Idiot to a server</h2>
+          <p class="detail">Servers you own or can manage. Discord opens in a new tab to confirm.</p>
+          <ul id="servers-add" class="rows server-rows"></ul>
+          <p id="servers-add-empty" class="detail" hidden></p>
+        </section>
+
+        <section class="card">
+          <h2>Servers Idiot is in</h2>
+          <ul id="servers-list" class="rows server-rows"></ul>
+          <p id="servers-empty" class="detail" hidden>Idiot isn't in any servers yet.</p>
         </section>
       </section>
 
