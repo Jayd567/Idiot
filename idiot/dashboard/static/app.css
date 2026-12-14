@@ -683,3 +683,27 @@ input[role="switch"]:focus-visible {
 .cases details {
   margin-top: 0;
 }
+
+/* Rowdiness */
+
+.rowdy-table :is(th, td):nth-child(2) {
+  text-align: left;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-button:hover,
+.link-button[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+#rowdy-cases {
+  margin-bottom: 12px;
+}

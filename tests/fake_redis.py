@@ -55,7 +55,7 @@ class FakeRedis:
         return key in self.data
 
     async def delete(self, key):
-        self.data.pop(key, None)
+        return int(self.data.pop(key, None) is not None)
 
     async def getdel(self, key):
         return self.data.pop(key, None)
