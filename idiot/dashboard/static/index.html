@@ -14,6 +14,7 @@
   <script src="/static/moderation.js" defer></script>
   <script src="/static/rowdiness.js" defer></script>
   <script src="/static/logs.js" defer></script>
+  <script src="/static/notifications.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -27,6 +28,18 @@
       <img id="guild-icon" class="avatar avatar-small" alt="" hidden>
       <select id="guild-select" aria-label="Server"></select>
     </label>
+
+    <div class="bell">
+      <button id="bell-button" class="bell-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"/></svg>
+        <span id="bell-count" class="badge" hidden></span>
+      </button>
+      <div id="bell-menu" class="menu bell-menu" hidden>
+        <ul id="bell-items" class="notify-items"></ul>
+        <p id="bell-empty" class="detail" hidden>Nothing yet.</p>
+        <a href="#notifications" class="bell-all">All notifications</a>
+      </div>
+    </div>
 
     <div class="user">
       <button id="user-button" class="user-button" type="button" aria-haspopup="menu" aria-expanded="false">
@@ -74,6 +87,10 @@
       <a href="#logs" class="nav-item" data-view="logs">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scroll-text"/></svg>
         Logs
+      </a>
+      <a href="#notifications" class="nav-item" data-view="notifications">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"/></svg>
+        Notifications
       </a>
     </nav>
 
@@ -557,6 +574,36 @@
           <div id="log-box" class="log-box" tabindex="0" aria-label="Log lines"></div>
           <p id="log-note" class="detail"></p>
         </section>
+      </section>
+
+      <section id="view-notifications" class="view" hidden>
+        <h1>Notifications</h1>
+        <p id="notify-offline" class="notice" hidden>Notifications need Redis, which is offline.</p>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Recent</h2>
+            <ul id="notify-items" class="notify-items"></ul>
+            <p id="notify-empty" class="detail" hidden>Nothing yet.</p>
+          </section>
+
+          <section class="card">
+            <h2>Send me a DM for</h2>
+            <ul id="notify-switches" class="switches"></ul>
+            <form id="notify-limit" class="limits" novalidate>
+              <label class="field">
+                <span>Daily spend limit ($)</span>
+                <input name="notify_daily_spend_usd" type="number" min="0" max="1000" step="0.01">
+                <span class="field-error" data-for="notify_daily_spend_usd"></span>
+              </label>
+              <p class="detail">Notifies once a day when Claude spend goes over this. 0 turns it off.</p>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span id="notify-limit-status" class="detail" role="status"></span>
+              </p>
+            </form>
+          </section>
+        </div>
       </section>
     </main>
   </div>

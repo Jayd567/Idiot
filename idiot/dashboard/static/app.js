@@ -2,7 +2,7 @@
 
 const REFRESH_MS = 5000;
 const GUILD_STORAGE_KEY = "idiot.guild";
-const VIEWS = ["overview", "spending", "features", "voice", "moderation", "rowdiness", "logs"];
+const VIEWS = ["overview", "spending", "features", "voice", "moderation", "rowdiness", "logs", "notifications"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -239,6 +239,10 @@ async function refreshLogs() {
   Logs.show(await getJSON(`/api/logs?source=${source}`), source);
 }
 
+async function refreshNotifications() {
+  Notifications.show(await getJSON("/api/notifications"));
+}
+
 const REFRESHERS = {
   overview: refreshOverview,
   spending: refreshSpending,
@@ -247,6 +251,7 @@ const REFRESHERS = {
   moderation: refreshModeration,
   rowdiness: refreshRowdiness,
   logs: refreshLogs,
+  notifications: refreshNotifications,
 };
 
 // Polling
@@ -255,8 +260,11 @@ let timer = null;
 
 async function refresh() {
   clearTimeout(timer);
+  // The bell is on every page. Its failures show through the page's own request.
+  const bell = getJSON("/api/notifications/unread").then((data) => Notifications.showUnread(data.unread), () => {});
   try {
     await REFRESHERS[currentView()]();
+    await bell;
     $("offline-bar").hidden = true;
   } catch (err) {
     if (err instanceof LoggedOut) return;
@@ -274,6 +282,7 @@ async function main() {
   Moderation.init(postJSON);
   Rowdiness.init(postJSON, getJSON);
   Logs.init(refresh);
+  Notifications.init(postJSON, getJSON);
   window.addEventListener("hashchange", showView);
   try {
     await loadMe();
