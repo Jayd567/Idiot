@@ -222,7 +222,7 @@ async function refreshServers() {
   const data = await getJSON("/api/servers");
   if (data.servers.map((s) => s.id).join() !== guilds.map((g) => g.id).join()) {
     // Idiot joined or left a server since the picker was filled.
-    showGuilds((await getJSON("/api/me")).guilds);
+    await loadMe();
   }
   Servers.show(data);
 }
@@ -282,6 +282,8 @@ async function refresh() {
   // The bell is on every page. Its failures show through the page's own request.
   const bell = getJSON("/api/notifications/unread").then((data) => Notifications.showUnread(data.unread), () => {});
   try {
+    // Missing if the bot was unreachable when the page opened.
+    if (!csrf) await loadMe();
     await REFRESHERS[currentView()]();
     await bell;
     $("offline-bar").hidden = true;
