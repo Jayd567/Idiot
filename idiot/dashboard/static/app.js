@@ -2,7 +2,7 @@
 
 const REFRESH_MS = 5000;
 const GUILD_STORAGE_KEY = "idiot.guild";
-const VIEWS = ["overview", "spending", "features", "voice"];
+const VIEWS = ["overview", "spending", "features", "voice", "moderation"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -205,11 +205,22 @@ async function refreshGuildSettings() {
   GuildSettings.show(await getJSON(`/api/guild-settings${guildQuery()}`), guildId);
 }
 
+async function refreshModeration() {
+  if (!guildId) return;
+  const [guildSettings, moderation] = await Promise.all([
+    getJSON(`/api/guild-settings${guildQuery()}`),
+    getJSON(`/api/moderation${guildQuery()}`),
+  ]);
+  GuildSettings.show(guildSettings, guildId);
+  Moderation.show(moderation, guildId);
+}
+
 const REFRESHERS = {
   overview: refreshOverview,
   spending: refreshSpending,
   features: refreshGuildSettings,
   voice: refreshGuildSettings,
+  moderation: refreshModeration,
 };
 
 // Polling
@@ -234,6 +245,7 @@ async function main() {
   setUpUserMenu();
   Spending.init(postJSON);
   GuildSettings.init(postJSON);
+  Moderation.init(postJSON);
   window.addEventListener("hashchange", showView);
   try {
     await loadMe();

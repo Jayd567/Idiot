@@ -624,3 +624,62 @@ input[role="switch"]:focus-visible {
   justify-content: space-between;
   gap: 16px;
 }
+
+/* Moderation */
+
+.cases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cases li {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.cases li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.case-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.case-action {
+  font-weight: 600;
+}
+
+.action-flag {
+  color: var(--warn);
+}
+
+.action-delete,
+.action-quarantine {
+  color: var(--bad);
+}
+
+.case-time {
+  margin-left: auto;
+}
+
+.case-content {
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.detail + .form-actions {
+  margin-top: 12px;
+}
+
+.cases details {
+  margin-top: 0;
+}
