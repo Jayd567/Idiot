@@ -183,10 +183,12 @@ function guildQuery() {
 }
 
 async function refreshOverview() {
-  const [status, spending, guildSettings] = await Promise.allSettled([
+  const perServer = (path) => (guildId ? getJSON(path + guildQuery()) : Promise.reject(new Error("no server")));
+  const [status, spending, guildSettings, modStats] = await Promise.allSettled([
     getJSON(`/api/status${guildQuery()}`),
     getJSON("/api/spending"),
-    guildId ? getJSON(`/api/guild-settings${guildQuery()}`) : Promise.reject(new Error("no server")),
+    perServer("/api/guild-settings"),
+    perServer("/api/moderation/stats"),
   ]);
   if (spending.status === "fulfilled") {
     $("overview-spend").textContent = formatMoney(spending.value.today);
@@ -196,6 +198,11 @@ async function refreshOverview() {
   if (guildSettings.status === "fulfilled") {
     const off = GuildSettings.turnedOff(guildSettings.value.settings);
     $("overview-off").textContent = off.length ? off.join(", ") : "Nothing";
+  }
+  if (modStats.status === "fulfilled") {
+    const flags = Moderation.flagsToday(modStats.value);
+    $("overview-flags").textContent = flags === null ? "-" : flags;
+    $("overview-flags-note").hidden = flags !== null;
   }
   // Status is what says whether the bot is reachable at all.
   if (status.status === "rejected") throw status.reason;
@@ -213,12 +220,13 @@ async function refreshGuildSettings() {
 
 async function refreshModeration() {
   if (!guildId) return;
-  const [guildSettings, moderation] = await Promise.all([
+  const [guildSettings, moderation, stats] = await Promise.all([
     getJSON(`/api/guild-settings${guildQuery()}`),
     getJSON(`/api/moderation${guildQuery()}`),
+    getJSON(`/api/moderation/stats${guildQuery()}`),
   ]);
   GuildSettings.show(guildSettings, guildId);
-  Moderation.show(moderation, guildId);
+  Moderation.show(moderation, stats, guildId);
 }
 
 const REFRESHERS = {

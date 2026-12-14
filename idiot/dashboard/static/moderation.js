@@ -17,15 +17,62 @@ window.Moderation = (() => {
     false_negative: "Reported by a mod",
   };
   const TIME_FORMAT = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  // Same palette and order as Spending's, checked with the dataviz validator.
+  const SERIES = [
+    { key: "flag", label: "Flagged", color: "#3b9eff" },
+    { key: "delete", label: "Deleted", color: "#e76624" },
+    { key: "quarantine", label: "Quarantined", color: "#00a888" },
+  ];
+  const CATEGORY_SERIES = [{ key: "count", label: "Cases", color: "#3b9eff" }];
 
   let post = null;
   let currentGuild = null;
+  const charts = {};
 
   function text(tag, className, value) {
     const el = document.createElement(tag);
     if (className) el.className = className;
     el.textContent = value;
     return el;
+  }
+
+  // Graphs
+
+  const count = (value) => (Number.isInteger(value) ? String(value) : "");
+
+  // Returns false (and shows why) when there's nothing to draw.
+  function showChartBox(name, entries, hasData) {
+    const empty = $(`${name}-empty`);
+    const canvas = $(`${name}-chart`);
+    if (entries === null) {
+      empty.textContent = "Moderation history needs Redis.";
+    } else if (!hasData) {
+      empty.textContent = "No moderation in the last 30 days.";
+    }
+    const drawn = entries !== null && hasData;
+    empty.hidden = drawn;
+    canvas.hidden = !drawn;
+    canvas.closest(".card").querySelector("details").hidden = !drawn;
+    return drawn;
+  }
+
+  function showStats(stats) {
+    const daily = stats.daily;
+    const anyDaily = daily !== null && daily.some((day) => SERIES.some((s) => day[s.key] > 0));
+    if (showChartBox("mod-daily", daily, anyDaily)) {
+      charts.daily ??= Charts.stacked($("mod-daily-chart"), SERIES, count);
+      const labels = daily.map((day) => Charts.dayLabel(day.day));
+      Charts.update(charts.daily, labels, daily, SERIES);
+      Charts.table($("mod-daily-table"), labels, daily, SERIES, count);
+    }
+
+    const categories = stats.categories;
+    if (showChartBox("mod-category", categories, categories !== null && categories.length > 0)) {
+      charts.categories ??= Charts.bars($("mod-category-chart"), "Cases", CATEGORY_SERIES[0].color, count);
+      const labels = categories.map((c) => c.category);
+      Charts.update(charts.categories, labels, categories, CATEGORY_SERIES);
+      Charts.table($("mod-category-table"), labels, categories, CATEGORY_SERIES, count);
+    }
   }
 
   // Mod-log channel
@@ -144,11 +191,16 @@ window.Moderation = (() => {
       $("unlock").addEventListener("click", () => setLocked("unlock"));
     },
 
-    show(data, guildId) {
+    show(data, stats, guildId) {
       currentGuild = guildId;
+      showStats(stats);
       showLogChannel(data.log_channel, data.channels);
       showLockdown(data.lockdown);
       showCases(data.cases);
+    },
+
+    flagsToday(stats) {
+      return stats.today === null ? null : SERIES.reduce((sum, s) => sum + stats.today[s.key], 0);
     },
   };
 })();
