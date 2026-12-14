@@ -208,6 +208,11 @@
             <p id="spend-today" class="stat-value">-</p>
           </article>
           <article class="card">
+            <h2>This week</h2>
+            <p id="spend-week" class="stat-value">-</p>
+            <p id="spend-week-cap" class="detail"></p>
+          </article>
+          <article class="card">
             <h2>Spam lockouts</h2>
             <p id="spend-lockout-count" class="stat-value">-</p>
           </article>
@@ -238,6 +243,12 @@
           </details>
         </section>
 
+        <section class="card">
+          <h2>Today, per server</h2>
+          <ul id="server-spend" class="rows"></ul>
+          <p id="server-spend-empty" class="detail" hidden>Nothing spent in any server today.</p>
+        </section>
+
         <div class="two-columns">
           <section class="card">
             <h2>This hour, per user</h2>
@@ -255,6 +266,19 @@
         <section class="card">
           <h2>Limits</h2>
           <form id="limits" class="limits" novalidate>
+            <div class="field-pair">
+              <label class="field">
+                <span>Daily cap per server ($)</span>
+                <input name="daily_server_cap_usd" type="number" min="0" max="10" step="0.01">
+                <span class="field-error" data-for="daily_server_cap_usd"></span>
+              </label>
+              <label class="field">
+                <span>Weekly cap, all servers ($)</span>
+                <input name="weekly_cap_usd" type="number" min="0" max="70" step="0.01">
+                <span class="field-error" data-for="weekly_cap_usd"></span>
+              </label>
+            </div>
+            <p class="detail">Idiot stops using Claude in a server once it reaches the daily cap, until midnight, and everywhere once the week reaches the weekly cap, until Monday. 0 turns a cap off.</p>
             <label class="field">
               <span>Hourly budget per user ($)</span>
               <input name="mention_hourly_budget_usd" type="number" min="0" max="10" step="0.01">
@@ -275,7 +299,7 @@
               <span class="field-error" data-for="mention_spam_lockout_seconds"></span>
             </div>
             <label class="field">
-              <span>Users with no limits (one user ID per line)</span>
+              <span>Users with no hourly budget or spam lockout (one user ID per line)</span>
               <textarea name="mention_budget_exempt_user_ids" rows="3" spellcheck="false"></textarea>
               <span class="field-error" data-for="mention_budget_exempt_user_ids"></span>
             </label>

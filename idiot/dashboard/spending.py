@@ -47,10 +47,16 @@ async def overview(request: web.Request) -> web.Response:
     exempt = set(settings.get("mention_budget_exempt_user_ids"))
     users = sorted(budget.mention_spend_this_hour(now).items(), key=lambda item: item[1], reverse=True)
     lockouts = sorted(budget.active_lockouts(now).items(), key=lambda item: item[1], reverse=True)
+    servers = sorted(spend.server_spend_today(now).items(), key=lambda item: item[1], reverse=True)
     return web.json_response({
         "redis_offline": redis_offline,
         "this_hour": this_hour,
         "today": today,
+        "week": spend.spent_this_week(now),
+        "servers_today": [
+            {"id": str(guild_id), "name": getattr(client.get_guild(guild_id), "name", "Unknown server"), "spent": spent}
+            for guild_id, spent in servers
+        ],
         "hourly": hourly,
         "daily": daily,
         "users": [

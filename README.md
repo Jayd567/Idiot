@@ -60,6 +60,8 @@ The Rowdiness page ranks members by how often, and how surely, moderation acted 
 
 The bell at the top lists spam lockouts, spent budgets, daily spend over a limit, raid alerts, quarantines and errors in the log. On the Notifications page you can also have Idiot DM you about any of them. For the DMs to arrive, your Discord privacy settings must allow DMs from members of a server you share with him.
 
+Spending has two hard caps, set on the Spending page: a daily cap per server ($1 to start) and a weekly cap across all servers ($4). Once a server reaches its daily cap Idiot stops using Claude there until midnight, and once the week reaches its cap he stops everywhere until Monday. They apply to everyone, you included.
+
 The Servers page lists every server Idiot is in, with totals across all of them. "Add to server" lists the servers you own or can manage that he isn't in yet; Add opens Discord's invite page with that server already picked. The list comes from your last login, so log in again to see servers you've joined since.
 
 ## Commands
