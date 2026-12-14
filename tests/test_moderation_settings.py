@@ -2,6 +2,7 @@
 
 Run from the repo root: python -m unittest
 """
+import asyncio
 import datetime
 import time
 import unittest
@@ -70,11 +71,28 @@ class ModerationSettingsTest(unittest.IsolatedAsyncioTestCase):
 
     async def ranked_after_saving(self, action):
         redis = FakeRedis()
-        with patch.object(engine, "_get_redis", AsyncMock(return_value=redis)):
+        with patch.object(engine, "_get_redis", AsyncMock(return_value=redis)), \
+                patch.object(rowdy, "client", return_value=redis):
             await engine._save_decision("abc123abc123", {
                 "guild_id": 3, "author_id": 9, "action": action, "confidence": 80, "category": "spam",
             })
+            await asyncio.gather(*rowdy._pending)
         return rowdy.ranking(await rowdy.read_days(redis, 3, time.time()))
+
+    async def test_rowdiness_write_does_not_hold_up_the_decision(self):
+        # The text path deletes the message only after _save_decision returns.
+        class SlowRedis(FakeRedis):
+            async def hincrby(self, key, field, amount):
+                await asyncio.sleep(10)
+
+        # The engine's client retries for seconds when Redis is down; the write must not use it inline.
+        with patch.object(engine, "_get_redis", AsyncMock(return_value=SlowRedis())), \
+                patch.object(rowdy, "client", return_value=FakeRedis()):
+            await asyncio.wait_for(engine._save_decision("abc123abc123", {
+                "guild_id": 3, "author_id": 9, "action": "delete", "confidence": 80, "category": "spam",
+            }), 1)
+        for task in list(rowdy._pending):
+            task.cancel()
 
     async def test_saved_decision_counts_toward_rowdiness(self):
         ranked = await self.ranked_after_saving("delete")

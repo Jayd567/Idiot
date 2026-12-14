@@ -34,7 +34,7 @@ window.Spending = (() => {
     canvas.hidden = entries === null;
     if (entries === null) return;
 
-    charts[name] ??= Charts.stacked(canvas, SERIES, axisMoney);
+    charts[name] ??= Charts.stacked(canvas, SERIES, axisMoney, formatMoney);
     const labels = entries.map(labelFor);
     Charts.update(charts[name], labels, entries, SERIES);
     Charts.table($(`${name}-table`), labels, entries, SERIES, formatMoney);

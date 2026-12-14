@@ -35,8 +35,18 @@ window.Logs = (() => {
       && (!search || `${entry.source} ${entry.message}`.toLowerCase().includes(search)));
 
     const box = $("log-box");
+    const following = $("log-follow").checked;
+    // Old lines drop off the top as new ones arrive, so pin the first line in view.
+    const anchor = following ? null : [...box.children].find((row) => row.offsetTop + row.offsetHeight > box.scrollTop);
+    const anchorText = anchor?.textContent;
+    const anchorOffset = anchor ? anchor.offsetTop - box.scrollTop : 0;
     box.replaceChildren(...shown.map(line));
-    if ($("log-follow").checked) box.scrollTop = box.scrollHeight;
+    if (following) {
+      box.scrollTop = box.scrollHeight;
+    } else if (anchor) {
+      const same = [...box.children].find((row) => row.textContent === anchorText);
+      if (same) box.scrollTop = same.offsetTop - anchorOffset;
+    }
 
     let note = `${shown.length} of the last ${last.lines.length} lines`;
     if (!last.found) note = "No log file yet.";

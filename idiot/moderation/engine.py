@@ -27,7 +27,6 @@ import uuid
 from dataclasses import dataclass
 
 import discord
-from redis.exceptions import RedisError
 
 from idiot import ROOT, rowdy, settings
 # The on/off switches and thresholds are per server (idiot/settings.py); these
@@ -1304,13 +1303,11 @@ async def _save_decision(decision_id: str, data: dict) -> None:
     data.setdefault("outcome", None)
     data.setdefault("created_at", time.time())
     if data.get("guild_id") is not None and data.get("author_id") is not None:
-        try:
-            await rowdy.record_case(
-                redis_client, data["guild_id"], data["author_id"], data.get("action", ""),
-                data.get("confidence") or 0, data.get("category") or "", data["created_at"],
-            )
-        except (RedisError, OSError) as exc:
-            _warn_redis_unavailable(exc)
+        # In the background on a client with short timeouts: the message is deleted only after this returns.
+        rowdy.record_soon(rowdy.record_case(
+            rowdy.client(), data["guild_id"], data["author_id"], data.get("action", ""),
+            data.get("confidence") or 0, data.get("category") or "", data["created_at"],
+        ))
     if not MOD_FEEDBACK_ENABLED:
         return
     try:

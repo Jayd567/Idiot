@@ -741,6 +741,7 @@ input[role="switch"]:focus-visible {
 }
 
 .log-box {
+  position: relative;
   height: 520px;
   overflow: auto;
   padding: 8px 0;

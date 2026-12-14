@@ -41,7 +41,8 @@ window.Charts = (() => {
     },
 
     // series: [{key, label, color}], in the order they stack from the bottom.
-    stacked(canvas, series, format) {
+    // The tooltip can show more precision than the axis ticks.
+    stacked(canvas, series, format, tooltipFormat = format) {
       return new Chart(canvas, {
         type: "bar",
         data: {
@@ -73,8 +74,8 @@ window.Charts = (() => {
             },
             tooltip: {
               callbacks: {
-                label: (item) => ` ${item.dataset.label}: ${format(item.parsed.y)}`,
-                footer: (items) => `Total: ${format(items.reduce((sum, item) => sum + item.parsed.y, 0))}`,
+                label: (item) => ` ${item.dataset.label}: ${tooltipFormat(item.parsed.y)}`,
+                footer: (items) => `Total: ${tooltipFormat(items.reduce((sum, item) => sum + item.parsed.y, 0))}`,
               },
             },
           },
