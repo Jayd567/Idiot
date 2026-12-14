@@ -155,7 +155,7 @@ async def leavecall(interaction: discord.Interaction):
     try:
         if session.voice_client.is_connected():
             participants_line = build_voice_participants_line(session.voice_client)
-            line = await ask_claude_voice_farewell(participants_line)
+            line = await ask_claude_voice_farewell(session.guild_id, participants_line)
             log.info("Voice farewell line: %r", line)
             if line:
                 audio = await synthesize_speech(line)

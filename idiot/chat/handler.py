@@ -1,18 +1,19 @@
 """Entry point for every message the bot sees."""
 
 import asyncio
+import datetime
 import logging
 import time
 
 import discord
 
-from idiot import notify, rowdy, settings
+from idiot import notify, rowdy, settings, spend
 from idiot.chat.budget import check_spam, mention_bucket, spam_lockout_minutes_left
 from idiot.chat.context import build_context, get_profile_context, strip_mentions
 from idiot.chat.links import fetch_link_summary
 from idiot.chat.media import collect_embed_context, collect_images, fetch_youtube_info
 from idiot.chat.reactions import maybe_react
-from idiot.chat.replies import ask_claude
+from idiot.chat.replies import CAP_REPLIES, ask_claude
 from idiot.client import client
 from idiot.config import (
     MAX_IMAGES_PER_REQUEST,
@@ -23,6 +24,22 @@ from idiot.voice.session import voice_sessions
 from idiot.voice.transcription import collect_audio_transcripts
 
 log = logging.getLogger("claude-bot")
+
+# (period, server, day or week start) already told about a spend cap.
+_cap_replied: set[tuple] = set()
+
+
+async def _reply_once_capped(message: discord.Message, guild_id: int | None, period: str) -> None:
+    now = time.time()
+    since = spend.week_start(now) if period == "week" else datetime.date.fromtimestamp(now).isoformat()
+    key = (period, guild_id, since)
+    if key in _cap_replied:
+        return
+    _cap_replied.add(key)
+    try:
+        await message.reply(CAP_REPLIES[period], mention_author=False)
+    except discord.HTTPException:
+        pass
 
 
 async def on_message(message: discord.Message):
@@ -50,7 +67,13 @@ async def on_message(message: discord.Message):
             asyncio.create_task(session.maybe_comment_on_text_message(message))
         return
 
-    if not settings.guild_get(message.guild.id if message.guild else None, "chat_enabled"):
+    guild_id = message.guild.id if message.guild else None
+    if not settings.guild_get(guild_id, "chat_enabled"):
+        return
+
+    period = spend.cap_reached(guild_id, time.time())
+    if period:
+        await _reply_once_capped(message, guild_id, period)
         return
 
     # Spam lockout, then hourly spend limit -- both checked before any
@@ -161,7 +184,7 @@ async def on_message(message: discord.Message):
     async with message.channel.typing():
         reply = await ask_claude(
             transcript, reply_target_line, question, images, extra_context,
-            user_id=message.author.id,
+            user_id=message.author.id, guild_id=guild_id,
         )
 
     try:

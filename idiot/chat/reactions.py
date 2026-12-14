@@ -7,7 +7,7 @@ import time
 
 import discord
 
-from idiot import settings
+from idiot import settings, spend
 from idiot.chat.context import strip_mentions
 from idiot.claude import create_message
 from idiot.config import (
@@ -22,7 +22,7 @@ log = logging.getLogger("claude-bot")
 _last_reaction_at: dict[int, float] = {}  # channel_id -> monotonic timestamp
 
 
-def _pick_reaction_emoji(text: str) -> str | None:
+def _pick_reaction_emoji(text: str, guild_id: int | None) -> str | None:
     """
     Blocking call: ask Claude to pick one emoji from REACT_EMOJI_POOL that
     fits the message, or decide it's not worth reacting to at all. Returns
@@ -41,6 +41,7 @@ def _pick_reaction_emoji(text: str) -> str | None:
     try:
         response = create_message(
             "reaction",
+            guild_id,
             model=CLAUDE_MODEL,
             max_tokens=5,
             temperature=0.7,
@@ -49,6 +50,8 @@ def _pick_reaction_emoji(text: str) -> str | None:
         text_out = "".join(
             block.text for block in response.content if block.type == "text"
         ).strip()
+    except spend.CapReached:
+        return None
     except Exception:
         log.exception("Reaction pick call failed")
         return None
@@ -63,7 +66,7 @@ async def maybe_react(message: discord.Message) -> None:
     the roll hits, the channel is off cooldown, and Claude picks a real
     emoji rather than NONE."""
     guild_id = message.guild.id if message.guild else None
-    if not settings.guild_get(guild_id, "reactions_enabled"):
+    if not settings.guild_get(guild_id, "reactions_enabled") or spend.cap_reached(guild_id, time.time()):
         return
     if random.random() > REACT_CHANCE:
         return
@@ -77,7 +80,7 @@ async def maybe_react(message: discord.Message) -> None:
     if not text:
         return  # nothing to react to (e.g. attachment-only message)
 
-    emoji = await asyncio.to_thread(_pick_reaction_emoji, text)
+    emoji = await asyncio.to_thread(_pick_reaction_emoji, text, guild_id)
     if emoji is None:
         return
 
