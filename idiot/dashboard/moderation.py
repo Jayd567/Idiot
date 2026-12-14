@@ -1,10 +1,13 @@
 """The Moderation page's endpoints."""
 
 import re
+import time
 
 from aiohttp import web
+from redis.exceptions import RedisError
 
-from idiot.dashboard.api import CLIENT_KEY, guild_from, json_body
+from idiot import rowdy
+from idiot.dashboard.api import CLIENT_KEY, REDIS_KEY, guild_from, json_body
 from idiot.dashboard.auth import SESSION_KEY
 from idiot.moderation import engine
 from idiot.moderation.lockdown import locked_channels, set_locked
@@ -21,15 +24,16 @@ def _channel_name(client, channel_id) -> str | None:
     return channel.name if channel is not None else None
 
 
+def case_view(client, case: dict) -> dict:
+    return {**{field: case.get(field) for field in CASE_FIELDS}, "channel_name": _channel_name(client, case.get("channel_id"))}
+
+
 @routes.get("/api/moderation")
 async def show(request: web.Request) -> web.Response:
     client = request.app[CLIENT_KEY]
     guild = client.get_guild(guild_from(request, request.query.get("guild")))
     log_channel_id = engine.MODERATION_LOG_CHANNEL_ID
-    cases = [
-        {**{field: case.get(field) for field in CASE_FIELDS}, "channel_name": _channel_name(client, case.get("channel_id"))}
-        for case in await engine.recent_decisions(guild.id)
-    ]
+    cases = [case_view(client, case) for case in await engine.recent_decisions(guild.id)]
     return web.json_response({
         "log_channel": {
             "id": str(log_channel_id) if log_channel_id else None,
@@ -38,6 +42,20 @@ async def show(request: web.Request) -> web.Response:
         "channels": [{"id": str(c.id), "name": c.name} for c in guild.text_channels],
         "lockdown": {"locked": locked_channels(guild), "total": len(guild.text_channels)},
         "cases": cases,
+    })
+
+
+@routes.get("/api/moderation/stats")
+async def stats(request: web.Request) -> web.Response:
+    guild_id = guild_from(request, request.query.get("guild"))
+    try:
+        days = await rowdy.read_days(request.app[REDIS_KEY], guild_id, time.time())
+    except (RedisError, OSError):
+        return web.json_response({"redis_offline": True, "daily": None, "categories": None, "today": None})
+    daily = rowdy.daily_actions(days)
+    today = {action: daily[-1][action] for action in rowdy.ACTION_WEIGHTS}
+    return web.json_response({
+        "redis_offline": False, "daily": daily, "categories": rowdy.category_totals(days), "today": today,
     })
 
 
