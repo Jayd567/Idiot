@@ -137,7 +137,7 @@ window.Moderation = (() => {
     return button;
   }
 
-  function caseRow(c) {
+  function caseRow(c, withFeedback = true) {
     const row = document.createElement("li");
 
     const head = document.createElement("p");
@@ -164,7 +164,7 @@ window.Moderation = (() => {
     actions.className = "form-actions";
     if (c.outcome) {
       actions.append(text("span", "detail", OUTCOMES[c.outcome] || c.outcome));
-    } else {
+    } else if (withFeedback) {
       const error = text("span", "field-error", "");
       actions.append(
         feedbackButton("Correct", c.id, "confirmed", error),
@@ -172,14 +172,14 @@ window.Moderation = (() => {
         error,
       );
     }
-    row.append(actions);
+    if (actions.childElementCount) row.append(actions);
     return row;
   }
 
   function showCases(cases) {
     // Leave the list alone while a "Why" is open, so polling doesn't snap it shut.
     if (document.querySelector("#cases details[open]")) return;
-    $("cases").replaceChildren(...cases.map(caseRow));
+    $("cases").replaceChildren(...cases.map((c) => caseRow(c)));
     $("cases-empty").hidden = cases.length > 0;
   }
 
@@ -198,6 +198,8 @@ window.Moderation = (() => {
       showLockdown(data.lockdown);
       showCases(data.cases);
     },
+
+    caseRow,
 
     flagsToday(stats) {
       return stats.today === null ? null : SERIES.reduce((sum, s) => sum + stats.today[s.key], 0);

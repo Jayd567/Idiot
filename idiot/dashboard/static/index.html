@@ -12,6 +12,7 @@
   <script src="/static/spending.js" defer></script>
   <script src="/static/switches.js" defer></script>
   <script src="/static/moderation.js" defer></script>
+  <script src="/static/rowdiness.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -64,6 +65,10 @@
       <a href="#moderation" class="nav-item" data-view="moderation">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>
         Moderation
+      </a>
+      <a href="#rowdiness" class="nav-item" data-view="rowdiness">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#flame"/></svg>
+        Rowdiness
       </a>
     </nav>
 
@@ -489,6 +494,28 @@
           <h2>Recent cases</h2>
           <ul id="cases" class="cases"></ul>
           <p id="cases-empty" class="detail" hidden>No cases yet. Flagged and deleted messages show up here.</p>
+        </section>
+      </section>
+
+      <section id="view-rowdiness" class="view" hidden>
+        <h1>Rowdiness</h1>
+        <p class="detail page-note">Score adds up how sure moderation was on each case in the last 30 days. Deletions count double and quarantines triple.</p>
+        <p id="rowdy-offline" class="notice" hidden>Rowdiness needs Redis, which is offline.</p>
+
+        <section class="card">
+          <h2>Ranking</h2>
+          <table id="rowdy-table" class="data-table rowdy-table"></table>
+          <p id="rowdy-empty" class="detail" hidden>Nobody has been flagged in the last 30 days.</p>
+        </section>
+
+        <section id="rowdy-detail" class="card" hidden>
+          <h2 id="rowdy-name"></h2>
+          <ul id="rowdy-cases" class="cases"></ul>
+          <p id="rowdy-cases-empty" class="detail" hidden>No saved cases for them in this server. Older ones expire.</p>
+          <p class="form-actions">
+            <button id="rowdy-reset" type="button" class="button">Reset history</button>
+            <span id="rowdy-status" class="detail" role="status"></span>
+          </p>
         </section>
       </section>
     </main>
