@@ -65,7 +65,7 @@ def _start_background_tasks() -> None:
     except ValueError:
         log.exception("REDIS_URL is invalid, so spend history and saved settings are off")
     else:
-        jobs += [settings.load_forever(redis), spend.flush_forever(redis), notify.run(client, redis)]
+        jobs += [settings.load_forever(redis), spend.flush_forever(redis, lambda guild_id: getattr(client.get_guild(guild_id), "name", "a server")), notify.run(client, redis)]
     for module in _loaded_features:
         if hasattr(module, "start_background_tasks"):
             jobs.append(module.start_background_tasks(client, log))

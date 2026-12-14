@@ -139,13 +139,13 @@ class CreateMessageTest(unittest.TestCase):
         )
         response = types.SimpleNamespace(usage=usage)
         with mock.patch.object(claude.client_anthropic.messages, "create", return_value=response):
-            self.assertIs(claude.create_message("reaction", model="m", max_tokens=1, messages=[]), response)
+            self.assertIs(claude.create_message("reaction", None, model="m", max_tokens=1, messages=[]), response)
         self.assertAlmostEqual(sum(spend._pending.values()), config.PRICE_INPUT_PER_MTOK)
 
     def test_failed_call_records_nothing(self):
         with mock.patch.object(claude.client_anthropic.messages, "create", side_effect=RuntimeError("api down")):
             with self.assertRaises(RuntimeError):
-                claude.create_message("mention", model="m", max_tokens=1, messages=[])
+                claude.create_message("mention", None, model="m", max_tokens=1, messages=[])
         self.assertEqual(spend._pending, {})
 
 

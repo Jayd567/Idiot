@@ -23,6 +23,7 @@ EVENTS = {
     "spam_lockout": "Spam lockout",
     "over_budget": "Over the hourly budget",
     "daily_spend": "Daily spend over the limit",
+    "spend_cap": "Spend cap reached",
     "raid": "Raid alert",
     "quarantine": "Quarantine",
     "log_error": "Error in the log",

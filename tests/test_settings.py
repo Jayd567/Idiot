@@ -52,6 +52,14 @@ class SettingsTest(unittest.IsolatedAsyncioTestCase):
         await settings.load(redis)
         self.assertEqual(settings.get("mention_spam_max"), 8)
 
+    async def test_weekly_cap_below_daily_is_refused(self):
+        redis = FakeRedis()
+        with self.assertRaises(settings.SettingsError) as caught:
+            await settings.save(redis, {"daily_server_cap_usd": 2, "weekly_cap_usd": 1.5})
+        self.assertEqual(caught.exception.errors, {"weekly_cap_usd": "Must be at least the daily cap per server"})
+        await settings.save(redis, {"daily_server_cap_usd": 2, "weekly_cap_usd": 0})
+        self.assertEqual(settings.get("weekly_cap_usd"), 0)
+
     async def test_bad_save_changes_nothing(self):
         redis = FakeRedis()
         with self.assertRaises(settings.SettingsError):
