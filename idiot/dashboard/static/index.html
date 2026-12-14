@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/vendor/chart.umd.min.js" defer></script>
   <script src="/static/format.js" defer></script>
+  <script src="/static/charts.js" defer></script>
   <script src="/static/spending.js" defer></script>
   <script src="/static/switches.js" defer></script>
   <script src="/static/moderation.js" defer></script>
@@ -99,6 +100,12 @@
           <article class="card">
             <h2>Spam lockouts</h2>
             <p id="overview-lockouts" class="stat-value">-</p>
+          </article>
+
+          <article class="card">
+            <h2>Flags today</h2>
+            <p id="overview-flags" class="stat-value">-</p>
+            <p id="overview-flags-note" class="detail" hidden>Needs Redis</p>
           </article>
 
           <article class="card">
@@ -360,6 +367,30 @@
       <section id="view-moderation" class="view" hidden>
         <h1>Moderation</h1>
         <p class="detail page-note">For the server picked at the top, except the mod-log channel.</p>
+
+        <section class="card chart-card">
+          <h2>Last 30 days</h2>
+          <div class="chart-box">
+            <canvas id="mod-daily-chart" aria-label="Messages flagged, deleted and quarantined per day for the last 30 days"></canvas>
+            <p id="mod-daily-empty" class="chart-empty" hidden></p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="mod-daily-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <section class="card chart-card">
+          <h2>By category</h2>
+          <div class="chart-box">
+            <canvas id="mod-category-chart" aria-label="Moderation cases by category for the last 30 days"></canvas>
+            <p id="mod-category-empty" class="chart-empty" hidden></p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="mod-category-table" class="data-table"></table>
+          </details>
+        </section>
 
         <div class="two-columns">
           <section class="card">
