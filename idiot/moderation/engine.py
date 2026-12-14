@@ -2743,6 +2743,9 @@ async def evaluate_message(
             log.exception("[moderation] Cross-channel bonus lookup failed, using base score only")
 
     adjustments = scoring.adjustments(author) if author is not None and ACCOUNT_TRUST_ENABLED else []
+    if not scoring.questionable(category, base_confidence):
+        # Bonuses tip a borderline message over the line, they don't make a harmless one bad.
+        adjustments = [(why, points) for why, points in adjustments if points < 0]
     trust_bonus = float(sum(points for _, points in adjustments))
 
     confidence = max(0.0, min(100.0, base_confidence + escalation_bonus + trend_bonus + drift_bonus

@@ -72,6 +72,14 @@ def parse(text: str) -> Read:
 
 # Adjustments from Discord's own data
 
+EDGY_SCORE = 21  # the bottom of the rubric's "edgy" band
+
+
+def questionable(category: str, score: float) -> bool:
+    """Whether Gemini found anything at all. Only then do bonuses add to the score."""
+    return category != "safe" and score >= EDGY_SCORE
+
+
 NEW_ACCOUNT_DAYS = 7
 NEW_MEMBER_SECONDS = 3600
 FAST_MESSAGE_SECONDS = 5
