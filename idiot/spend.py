@@ -34,6 +34,9 @@ ERROR_LOG_EVERY_SECONDS = 300
 _pending: dict[tuple[int, str], float] = {}
 # (local day, server id) -> dollars not yet written to Redis. DMs have no server.
 _server_pending: dict[tuple[str, int], float] = {}
+# Written to Redis but not yet read back by refresh_totals(), so the caps still count them.
+_flushed: dict[tuple[int, str], float] = {}
+_server_flushed: dict[tuple[str, int], float] = {}
 _lock = threading.Lock()
 
 
@@ -86,10 +89,10 @@ def _local_day(timestamp: float) -> str:
     return datetime.date.fromtimestamp(timestamp).isoformat()
 
 
-def _put_back(pending: dict, batch: dict, done: set) -> None:
+def _sort_out(batch: dict, done: set, pending: dict, flushed: dict) -> None:
     for key, cost in batch.items():
-        if key not in done:
-            pending[key] = pending.get(key, 0.0) + cost
+        target = flushed if key in done else pending
+        target[key] = target.get(key, 0.0) + cost
 
 
 async def flush(redis) -> None:
@@ -115,8 +118,8 @@ async def flush(redis) -> None:
             server_done.add((day, guild_id))
     finally:
         with _lock:
-            _put_back(_pending, batch, done)
-            _put_back(_server_pending, server_batch, server_done)
+            _sort_out(batch, done, _pending, _flushed)
+            _sort_out(server_batch, server_done, _server_pending, _server_flushed)
 
 
 async def flush_forever(redis, guild_name: Callable[[int], str]) -> None:
@@ -148,6 +151,9 @@ async def refresh_totals(redis, now: float) -> None:
     week_days = [(monday + datetime.timedelta(days=i)).isoformat() for i in range((today - monday).days + 1)]
     servers = await redis.hgetall(f"spend:server-day:{today.isoformat()}")
     days = await asyncio.gather(*(_read(redis, f"spend:day:{day}") for day in week_days))
+    with _lock:
+        _flushed.clear()
+        _server_flushed.clear()
     _totals = Totals(
         day=today.isoformat(),
         servers={int(_text(guild_id)): float(cost) for guild_id, cost in servers.items()},
@@ -160,7 +166,7 @@ def server_spend_today(now: float) -> dict[int, float]:
     today = _local_day(now)
     spent = dict(_totals.servers) if _totals.day == today else {}
     with _lock:
-        for (day, guild_id), cost in _server_pending.items():
+        for (day, guild_id), cost in [*_server_pending.items(), *_server_flushed.items()]:
             if day == today:
                 spent[guild_id] = spent.get(guild_id, 0.0) + cost
     return spent
@@ -173,7 +179,9 @@ def spent_today(guild_id: int, now: float) -> float:
 def spent_this_week(now: float) -> float:
     start = week_start(now)
     saved = _totals.week if _totals.week_start == start else 0.0
-    return saved + pending_since(start)
+    with _lock:
+        flushed = sum(cost for (hour, _), cost in _flushed.items() if hour >= int(start // 3600))
+    return saved + flushed + pending_since(start)
 
 
 def cap_reached(guild_id: int | None, now: float) -> str | None:
