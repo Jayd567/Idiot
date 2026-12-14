@@ -15,6 +15,7 @@ REDIS_KEY = web.AppKey("redis", object)
 VOICE_SESSIONS_KEY = web.AppKey("voice_sessions", dict)
 STARTED_AT_KEY = web.AppKey("started_at", float)
 LOG_PATH_KEY = web.AppKey("log_path", Path)
+VOICE_LOG_PATH_KEY = web.AppKey("voice_log_path", Path)
 
 routes = web.RouteTableDef()
 
