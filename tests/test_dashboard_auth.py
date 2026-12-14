@@ -31,8 +31,11 @@ class FakeOAuth:
     async def fetch_user(self, token):
         return self.user
 
-    async def fetch_guild_ids(self, token):
-        return [2, 3]
+    async def fetch_guilds(self, token):
+        return [
+            {"id": 2, "name": "Shared", "icon": None, "can_manage": True},
+            {"id": 3, "name": "Not yet", "icon": "abc", "can_manage": True},
+        ]
 
 
 class AuthTest(AioHTTPTestCase):
@@ -52,6 +55,10 @@ class AuthTest(AioHTTPTestCase):
         app[auth.SECRET_KEY] = SECRET
         app[auth.OAUTH_KEY] = self.fake_oauth
         app[auth.BOT_GUILDS_KEY] = lambda: {1, 2}
+        self.saved_guilds = []
+        async def save_guilds(guilds):
+            self.saved_guilds.append(guilds)
+        app[auth.SAVE_OWNER_GUILDS_KEY] = save_guilds
         app.add_routes(auth.routes)
         app.router.add_get("/", home)
         app.router.add_get("/api/ping", ok)
@@ -93,6 +100,10 @@ class AuthTest(AioHTTPTestCase):
         session = await self.login()
         self.assertEqual((session.user_id, session.guild_ids), (7, (2,)))
         self.assertEqual((await self.client.get("/")).status, 200)
+
+    async def test_login_saves_owner_guilds(self):
+        await self.login()
+        self.assertEqual([[g["id"] for g in guilds] for guilds in self.saved_guilds], [[2, 3]])
 
     async def test_someone_else_is_refused(self):
         self.fake_oauth.user = {"id": "8", "username": "amogh", "global_name": None, "avatar": None}

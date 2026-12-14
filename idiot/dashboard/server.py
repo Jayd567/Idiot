@@ -7,7 +7,9 @@ from pathlib import Path
 from aiohttp import web
 
 from idiot import ROOT
-from idiot.dashboard import api, auth, config, guild_settings, logs, moderation, notifications, rowdiness, sessions, spending
+from idiot.dashboard import (
+    api, auth, config, guild_settings, logs, moderation, notifications, owner_guilds, rowdiness, sessions, spending,
+)
 from idiot.dashboard.oauth import DiscordOAuth
 from idiot.redis_client import quick_redis
 from idiot.voice.bridge import redis_voice_sessions
@@ -45,6 +47,7 @@ def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: flo
     app[auth.SECRET_KEY] = secret
     app[auth.OAUTH_KEY] = oauth
     app[auth.BOT_GUILDS_KEY] = lambda: {g.id for g in client.guilds}
+    app[auth.SAVE_OWNER_GUILDS_KEY] = lambda guilds: owner_guilds.save(redis, guilds)
     app[api.CLIENT_KEY] = client
     app[api.REDIS_KEY] = redis
     app[api.STARTED_AT_KEY] = started_at
