@@ -104,6 +104,8 @@ async def run(client, redis) -> None:
                 await _dm_owner(client, item["text"])
             except discord.HTTPException as exc:
                 warnings.warn("couldn't DM the owner, are DMs from server members allowed?", exc)
+            except (OSError, asyncio.TimeoutError) as exc:
+                warnings.warn("couldn't reach Discord to DM the owner", exc)
     finally:
         logging.getLogger().removeHandler(hook)
         _loop = None
