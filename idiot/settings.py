@@ -172,11 +172,17 @@ async def save(redis, values: dict) -> dict:
     return current()
 
 
-def _threshold_errors(guild_id: int, changed: dict) -> dict:
-    merged = {**guild_current(guild_id), **changed}
-    if merged["mod_flag_threshold"] <= merged["mod_delete_threshold"] <= merged["quarantine_threshold"]:
-        return {}
-    return {name: message for name, message in THRESHOLD_ORDER_ERRORS.items() if name in changed}
+def _threshold_errors(guild_id: int, sent: dict) -> dict:
+    current = guild_current(guild_id)
+    merged = {**current, **sent}
+    # The form sends all three, so only blame the ones whose value actually changed.
+    changed = {name for name in sent if sent[name] != current[name]}
+    errors = {}
+    for low, high in (("mod_flag_threshold", "mod_delete_threshold"), ("mod_delete_threshold", "quarantine_threshold")):
+        if merged[low] > merged[high]:
+            blamed = {low, high} & changed or {low, high} & set(sent)
+            errors.update({name: THRESHOLD_ORDER_ERRORS[name] for name in blamed})
+    return errors
 
 
 async def save_guild(redis, guild_id: int, values: dict) -> dict:

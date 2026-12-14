@@ -116,6 +116,13 @@ class GuildSettingsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.errors, {"mod_flag_threshold": "must be at or below the delete threshold"})
         self.assertEqual(settings.guild_get(1, "mod_flag_threshold"), config.MODERATION_FLAG_THRESHOLD)
 
+    async def test_threshold_error_only_on_the_field_that_changed(self):
+        values = {"mod_flag_threshold": config.MODERATION_FLAG_THRESHOLD, "mod_delete_threshold": 10,
+                  "quarantine_threshold": config.QUARANTINE_THRESHOLD}
+        with self.assertRaises(settings.SettingsError) as caught:
+            await settings.save_guild(FakeRedis(), 1, values)
+        self.assertEqual(set(caught.exception.errors), {"mod_delete_threshold"})
+
     async def test_load_reads_every_server(self):
         redis = FakeRedis()
         await redis.hset("dashboard:settings:7", mapping={"voice_enabled": "false"})

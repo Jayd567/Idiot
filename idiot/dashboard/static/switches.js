@@ -24,8 +24,13 @@ window.GuildSettings = (() => {
     const error = input.closest("li").querySelector(".field-error");
     saving.add(name);
     error.textContent = "";
-    const { ok, data } = await save({ [name]: input.checked });
-    saving.delete(name);
+    let result;
+    try {
+      result = await save({ [name]: input.checked });
+    } finally {
+      saving.delete(name);
+    }
+    const { ok, data } = result;
     if (!ok) {
       input.checked = !input.checked;
       error.textContent = data.error || (data.errors && data.errors[name]) || "Couldn't save";

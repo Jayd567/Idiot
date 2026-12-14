@@ -26,11 +26,17 @@ async function getJSON(url) {
 }
 
 async function postJSON(url, body) {
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-    body: JSON.stringify(body),
-  });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // Callers treat this like any failed save, so nothing is left half-done.
+    return { ok: false, data: { error: "Can't reach the bot" } };
+  }
   checkLoggedIn(resp);
   const data = await resp.json().catch(() => ({}));
   refresh();
