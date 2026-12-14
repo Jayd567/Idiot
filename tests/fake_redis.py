@@ -106,4 +106,5 @@ class FakeRedis:
         self.data.setdefault(key, []).append(value)
 
     async def ltrim(self, key, start, stop):
-        pass
+        if key in self.data:
+            self.data[key] = self.data[key][start:] if stop == -1 else self.data[key][start:stop + 1]

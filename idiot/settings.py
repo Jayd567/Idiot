@@ -81,12 +81,25 @@ def _choice(options: tuple[str, ...]) -> Callable[[object], str]:
     return parse
 
 
+# Which notifications also DM the owner. The noisy ones start off.
+NOTIFY_DM_DEFAULTS = {
+    "spam_lockout": False,
+    "over_budget": False,
+    "daily_spend": True,
+    "raid": True,
+    "quarantine": True,
+    "log_error": False,
+}
+
 FIELDS = {
     "mention_hourly_budget_usd": Field(config.MENTION_HOURLY_BUDGET_USD, _between(0, 10)),
     "mention_budget_exempt_user_ids": Field(sorted(config.MENTION_BUDGET_EXEMPT_USER_IDS), _user_ids),
     "mention_spam_max": Field(config.MENTION_SPAM_MAX, _whole(2, 100)),
     "mention_spam_window_seconds": Field(config.MENTION_SPAM_WINDOW_SECONDS, _whole(10, 3600)),
     "mention_spam_lockout_seconds": Field(config.MENTION_SPAM_LOCKOUT_SECONDS, _whole(60, 86400)),
+    **{f"notify_dm_{kind}": Field(default, _switch) for kind, default in NOTIFY_DM_DEFAULTS.items()},
+    # 0 turns the daily spend notification off.
+    "notify_daily_spend_usd": Field(5.0, _between(0, 1000)),
 }
 
 GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities")
