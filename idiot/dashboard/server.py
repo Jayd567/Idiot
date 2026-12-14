@@ -91,7 +91,8 @@ async def start(client) -> None:
         log.warning("Dashboard off: %s", exc)
         return
 
-    runner = web.AppRunner(app)
+    # The page polls every few seconds, which would bury everything else in bot.log.
+    runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     try:
         await web.TCPSite(runner, "127.0.0.1", config.PORT).start()

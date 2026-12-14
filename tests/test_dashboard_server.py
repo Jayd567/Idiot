@@ -52,6 +52,17 @@ class StartTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("in use", logs.output[0])
 
 
+    async def test_requests_are_not_logged(self):
+        # The page polls every 5 s; logging each request buries the bot's own lines.
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.multiple(config, CLIENT_SECRET="s", OWNER_ID=7, PORT=closed_port(),
+                                    SECRET_PATH=Path(d) / "secret"), \
+                mock.patch.object(server.web, "AppRunner", wraps=server.web.AppRunner) as runner:
+            await server.start(bot())
+        self.addAsyncCleanup(server._runner.cleanup)
+        self.assertIsNone(runner.call_args.kwargs.get("access_log", "logged"))
+
+
 def closed_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
