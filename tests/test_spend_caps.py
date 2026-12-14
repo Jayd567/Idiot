@@ -26,10 +26,9 @@ class SpendCapsTest(unittest.IsolatedAsyncioTestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        spend._pending.clear()
-        spend._server_pending.clear()
-        self.addCleanup(spend._pending.clear)
-        self.addCleanup(spend._server_pending.clear)
+        for state in (spend._pending, spend._server_pending, spend._flushed, spend._server_flushed):
+            state.clear()
+            self.addCleanup(state.clear)
         self.redis = FakeRedis()
 
     async def spent(self, guild_id, dollars, now=WEDNESDAY_NOON, flush=True):
@@ -65,6 +64,16 @@ class SpendCapsTest(unittest.IsolatedAsyncioTestCase):
         await self.spent(1, 0.6, flush=False)
         self.assertEqual(spend.cap_reached(1, WEDNESDAY_NOON), "day")
         self.assertAlmostEqual(spend.spent_this_week(WEDNESDAY_NOON), 1.2)
+
+    async def test_flushed_spend_counts_when_the_refresh_fails(self):
+        await self.spent(1, 0.5)
+        spend.record("mention", 0.6, now=WEDNESDAY_NOON, guild_id=1)
+        await spend.flush(self.redis)
+        self.redis.hgetall = mock.AsyncMock(side_effect=ConnectionError("down"))
+        with self.assertRaises(ConnectionError):
+            await spend.refresh_totals(self.redis, WEDNESDAY_NOON)
+        self.assertEqual(spend.cap_reached(1, WEDNESDAY_NOON), "day")
+        self.assertAlmostEqual(spend.spent_this_week(WEDNESDAY_NOON), 1.1)
 
     async def test_totals_survive_a_restart(self):
         await self.spent(1, 1.5)

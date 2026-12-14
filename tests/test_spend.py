@@ -19,8 +19,9 @@ HOUR_KEY = f"spend:hour:{HOUR // 3600}"
 
 class SpendTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        spend._pending.clear()
-        self.addCleanup(spend._pending.clear)
+        for state in (spend._pending, spend._flushed):
+            state.clear()
+            self.addCleanup(state.clear)
 
     async def test_record_then_flush(self):
         redis = FakeRedis()
@@ -86,8 +87,9 @@ class SlowRedis(FakeRedis):
 
 class DailyLimitTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        spend._pending.clear()
-        self.addCleanup(spend._pending.clear)
+        for state in (spend._pending, spend._flushed):
+            state.clear()
+            self.addCleanup(state.clear)
         patch = mock.patch.dict(settings._values, {"notify_daily_spend_usd": 5.0})
         patch.start()
         self.addCleanup(patch.stop)
@@ -130,8 +132,9 @@ class TotalsSpeedTest(unittest.IsolatedAsyncioTestCase):
 
 class CreateMessageTest(unittest.TestCase):
     def setUp(self):
-        spend._pending.clear()
-        self.addCleanup(spend._pending.clear)
+        for state in (spend._pending, spend._flushed):
+            state.clear()
+            self.addCleanup(state.clear)
 
     def test_records_cost(self):
         usage = types.SimpleNamespace(
