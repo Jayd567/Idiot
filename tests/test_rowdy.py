@@ -81,6 +81,13 @@ class RowdyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rowdy.daily_actions(days)[-1]["flag"], 2)
         self.assertEqual(rowdy.ranking(days)[0]["score"], 12.5)
 
+    async def test_names_are_remembered(self):
+        await rowdy.remember_name(self.redis, 1, 42, "sam")
+        await rowdy.remember_name(self.redis, 1, 42, "sam (new nick)")
+        await rowdy.remember_name(self.redis, 1, 7, "riley")
+        await rowdy.remember_name(self.redis, 2, 9, "other server")
+        self.assertEqual(await rowdy.names(self.redis, 1), {42: "sam (new nick)", 7: "riley"})
+
     async def test_forget_user_keeps_totals(self):
         await rowdy.record_case(self.redis, 1, 42, "flag", 50, "spam", NOW)
         await rowdy.record_lockout(self.redis, 1, 42, NOW - 3 * 86400)

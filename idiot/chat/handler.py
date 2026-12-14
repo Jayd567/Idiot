@@ -61,6 +61,9 @@ async def on_message(message: discord.Message):
             if just_locked:
                 if message.guild:
                     rowdy.record_soon(rowdy.record_lockout(rowdy.client(), message.guild.id, message.author.id, time.time()))
+                    rowdy.record_soon(rowdy.remember_name(
+                        rowdy.client(), message.guild.id, message.author.id, message.author.display_name,
+                    ))
                     notify.send(
                         "spam_lockout",
                         f"{message.author.display_name} was locked out for spamming @Idiot in {message.guild.name}",

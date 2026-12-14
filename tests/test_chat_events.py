@@ -43,6 +43,7 @@ class ChatEventsTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.05)
         ranked = rowdy.ranking(await rowdy.read_days(self.redis, 3, time.time()))
         self.assertEqual((ranked[0]["user_id"], ranked[0]["lockout"]), (5, 1))
+        self.assertEqual(await rowdy.names(self.redis, 3), {5: "sam"})
 
     async def test_lockout_notifies(self):
         await handler.on_message(mention(3))
