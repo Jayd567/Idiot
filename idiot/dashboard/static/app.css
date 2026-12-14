@@ -560,6 +560,12 @@ a.button-primary {
   font-family: ui-monospace, monospace;
 }
 
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
 .inline-fields {
   display: flex;
   flex-wrap: wrap;

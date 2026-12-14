@@ -68,19 +68,37 @@ window.Spending = (() => {
       } else {
         row.append(cell("span", `${formatMoney(user.spent)} of ${formatMoney(budget)}`));
         row.lastChild.className = "detail";
-        const meter = document.createElement("span");
-        meter.className = "meter";
-        const fill = document.createElement("span");
-        fill.className = user.spent >= budget ? "meter-fill full" : "meter-fill";
-        fill.style.width = `${Math.min(100, budget ? (user.spent / budget) * 100 : 100)}%`;
-        meter.append(fill);
-        row.append(meter);
+        row.append(budget ? meter(user.spent, budget) : meter(1, 1));
       }
       row.append(actionButton("Reset", "/api/spending/reset", user.id));
       return row;
     });
     $("user-spend").replaceChildren(...rows);
     $("user-spend-empty").hidden = users.length > 0;
+  }
+
+  function meter(spent, cap) {
+    const bar = document.createElement("span");
+    bar.className = "meter";
+    const fill = document.createElement("span");
+    fill.className = spent >= cap ? "meter-fill full" : "meter-fill";
+    fill.style.width = `${Math.min(100, (spent / cap) * 100)}%`;
+    bar.append(fill);
+    return bar;
+  }
+
+  function showServers(servers, cap) {
+    const rows = servers.map((server) => {
+      const row = document.createElement("li");
+      row.append(cell("span", server.name));
+      row.append(cell("span", cap ? `${formatMoney(server.spent)} of ${formatMoney(cap)}` : formatMoney(server.spent)));
+      row.lastChild.className = "detail";
+      row.append(cap ? meter(server.spent, cap) : document.createElement("span"));
+      row.append(document.createElement("span"));
+      return row;
+    });
+    $("server-spend").replaceChildren(...rows);
+    $("server-spend-empty").hidden = servers.length > 0;
   }
 
   function showLockouts(lockouts) {
@@ -101,6 +119,8 @@ window.Spending = (() => {
 
   function fillForm(values) {
     const form = $("limits");
+    form.daily_server_cap_usd.value = values.daily_server_cap_usd;
+    form.weekly_cap_usd.value = values.weekly_cap_usd;
     form.mention_hourly_budget_usd.value = values.mention_hourly_budget_usd;
     form.mention_spam_max.value = values.mention_spam_max;
     form.mention_spam_window_seconds.value = values.mention_spam_window_seconds;
@@ -122,6 +142,8 @@ window.Spending = (() => {
     const form = $("limits");
     const minutes = form.lockout_minutes.value.trim();
     return {
+      daily_server_cap_usd: form.daily_server_cap_usd.value.trim(),
+      weekly_cap_usd: form.weekly_cap_usd.value.trim(),
       mention_hourly_budget_usd: form.mention_hourly_budget_usd.value.trim(),
       mention_spam_max: form.mention_spam_max.value.trim(),
       mention_spam_window_seconds: form.mention_spam_window_seconds.value.trim(),
@@ -156,6 +178,10 @@ window.Spending = (() => {
       $("spend-partial").hidden = !data.redis_offline;
       $("spend-hour").textContent = formatMoney(data.this_hour);
       $("spend-today").textContent = formatMoney(data.today);
+      const weekly = data.settings.weekly_cap_usd;
+      $("spend-week").textContent = formatMoney(data.week);
+      $("spend-week-cap").textContent = weekly ? `of ${formatMoney(weekly)} cap` : "No cap";
+      showServers(data.servers_today, data.settings.daily_server_cap_usd);
       $("spend-lockout-count").textContent = data.lockouts.length;
       showChart("hourly", data.hourly, hourLabel);
       showChart("daily", data.daily, dayLabel);

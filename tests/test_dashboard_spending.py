@@ -26,13 +26,15 @@ class SpendingTest(AioHTTPTestCase):
         patcher = mock.patch.object(config, "OWNER_ID", 7)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for state in (settings._values, spend._pending, budget._mention_spend,
+        for state in (settings._values, spend._pending, spend._server_pending, spend._flushed, spend._server_flushed,
+                      budget._mention_spend,
                       budget._recent_mentions, budget._spam_lockout_until):
             state.clear()
             self.addCleanup(state.clear)
 
         client = FakeClient()
         client.get_user = lambda uid: types.SimpleNamespace(global_name=None, name=USERS[uid]) if uid in USERS else None
+        client.get_guild = lambda guild_id: types.SimpleNamespace(name="Main") if guild_id == 3 else None
         app = web.Application(middlewares=[auth.require_owner])
         app[auth.SECRET_KEY] = SECRET
         app[api.CLIENT_KEY] = client
@@ -62,6 +64,24 @@ class SpendingTest(AioHTTPTestCase):
         self.assertEqual((data["this_hour"], data["today"]), (0.5, 0.5))
         self.assertEqual(data["settings"]["mention_spam_max"], settings.get("mention_spam_max"))
         self.assertFalse(data["redis_offline"])
+
+    async def test_week_and_servers_today(self):
+        with mock.patch.object(spend, "_totals", spend.Totals()):
+            spend.record("mention", 0.25, guild_id=3)
+            spend.record("voice", 0.5, guild_id=4)
+            spend.record("mention", 0.1)
+            data = await (await self.client.get("/api/spending")).json()
+        self.assertAlmostEqual(data["week"], 0.85)
+        self.assertEqual(data["servers_today"], [
+            {"id": "4", "name": "Unknown server", "spent": 0.5},
+            {"id": "3", "name": "Main", "spent": 0.25},
+        ])
+        self.assertEqual((data["settings"]["daily_server_cap_usd"], data["settings"]["weekly_cap_usd"]), (1.0, 4.0))
+
+    async def test_weekly_below_daily_is_400(self):
+        resp = await self.post("/api/spending/settings", {"daily_server_cap_usd": 3, "weekly_cap_usd": 2})
+        self.assertEqual(resp.status, 400)
+        self.assertEqual((await resp.json())["errors"], {"weekly_cap_usd": "Must be at least the daily cap per server"})
 
     async def test_unknown_user_name(self):
         budget.record_mention_spend(55, 0.01)
