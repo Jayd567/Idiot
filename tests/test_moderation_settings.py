@@ -3,11 +3,12 @@
 Run from the repo root: python -m unittest
 """
 import datetime
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from idiot import settings
+from idiot import rowdy, settings
 from idiot.moderation import engine
 from tests.fake_redis import FakeRedis
 
@@ -66,6 +67,26 @@ class ModerationSettingsTest(unittest.IsolatedAsyncioTestCase):
             records = await engine.recent_decisions(3)
         self.assertEqual([r["id"] for r in records], ["abc123abc123"])
         self.assertEqual(records[0]["action"], "flag")
+
+    async def ranked_after_saving(self, action):
+        redis = FakeRedis()
+        with patch.object(engine, "_get_redis", AsyncMock(return_value=redis)):
+            await engine._save_decision("abc123abc123", {
+                "guild_id": 3, "author_id": 9, "action": action, "confidence": 80, "category": "spam",
+            })
+        return rowdy.ranking(await rowdy.read_days(redis, 3, time.time()))
+
+    async def test_saved_decision_counts_toward_rowdiness(self):
+        ranked = await self.ranked_after_saving("delete")
+        self.assertEqual((ranked[0]["user_id"], ranked[0]["delete"]), (9, 1))
+
+    async def test_missed_report_not_counted(self):
+        self.assertEqual(await self.ranked_after_saving("missed"), [])
+
+    async def test_counted_with_feedback_off(self):
+        with patch.object(engine, "MOD_FEEDBACK_ENABLED", False):
+            ranked = await self.ranked_after_saving("flag")
+        self.assertEqual(ranked[0]["user_id"], 9)
 
     async def test_recent_decisions_without_redis_is_empty(self):
         with patch.object(engine, "_get_redis", AsyncMock(return_value=None)):

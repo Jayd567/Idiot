@@ -6,7 +6,7 @@ import time
 
 import discord
 
-from idiot import settings
+from idiot import rowdy, settings
 from idiot.chat.budget import check_spam, mention_bucket, spam_lockout_minutes_left
 from idiot.chat.context import build_context, get_profile_context, strip_mentions
 from idiot.chat.links import fetch_link_summary
@@ -59,6 +59,8 @@ async def on_message(message: discord.Message):
         locked_out, just_locked = check_spam(message.author.id)
         if locked_out:
             if just_locked:
+                if message.guild:
+                    rowdy.record_soon(rowdy.record_lockout(rowdy.client(), message.guild.id, message.author.id, time.time()))
                 minutes_left = spam_lockout_minutes_left(message.author.id)
                 try:
                     await message.reply(
