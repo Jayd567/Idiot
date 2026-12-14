@@ -4,7 +4,7 @@ import hmac
 import logging
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlencode
 
 from aiohttp import web
@@ -17,6 +17,7 @@ log = logging.getLogger("claude-bot")
 SECRET_KEY = web.AppKey("secret", bytes)
 OAUTH_KEY = web.AppKey("oauth", DiscordOAuth)
 BOT_GUILDS_KEY = web.AppKey("bot_guilds", Callable[[], set[int]])
+SAVE_OWNER_GUILDS_KEY = web.AppKey("save_owner_guilds", Callable[[list[dict]], Awaitable[None]])
 SESSION_KEY = web.RequestKey("session", sessions.Session)
 
 STATE_COOKIE = "oauth_state"
@@ -62,17 +63,18 @@ async def callback(request: web.Request) -> web.Response:
             resp = _page(403, "This dashboard belongs to someone else.")
             resp.del_cookie(STATE_COOKIE)
             return resp
-        guild_ids = await oauth.fetch_guild_ids(token)
+        guilds = await oauth.fetch_guilds(token)
     except OAuthError as exc:
         log.warning("Dashboard login failed talking to Discord: %s", exc)
         return _page(502, "Discord didn't answer. Try again.")
 
+    await request.app[SAVE_OWNER_GUILDS_KEY](guilds)
     avatar = user.get("avatar")
     session = sessions.new_session(
         user_id=int(user["id"]),
         name=user.get("global_name") or user["username"],
         avatar_url=f"https://cdn.discordapp.com/avatars/{user['id']}/{avatar}.png?size=64" if avatar else None,
-        guild_ids=tuple(sorted(set(guild_ids) & request.app[BOT_GUILDS_KEY]())),
+        guild_ids=tuple(sorted({g["id"] for g in guilds} & request.app[BOT_GUILDS_KEY]())),
         now=time.time(),
     )
     resp = web.HTTPFound("/")

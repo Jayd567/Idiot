@@ -5,6 +5,8 @@ import aiohttp
 from idiot.dashboard.config import API_BASE, REDIRECT_URI, TOKEN_URL
 
 TIMEOUT = aiohttp.ClientTimeout(total=10)
+ADMINISTRATOR = 1 << 3
+MANAGE_SERVER = 1 << 5
 
 
 class OAuthError(Exception):
@@ -30,9 +32,18 @@ class DiscordOAuth:
     async def fetch_user(self, token: str) -> dict:
         return await self._request("GET", f"{API_BASE}/users/@me", token=token)
 
-    async def fetch_guild_ids(self, token: str) -> list[int]:
+    async def fetch_guilds(self, token: str) -> list[dict]:
         guilds = await self._request("GET", f"{API_BASE}/users/@me/guilds", token=token)
-        return [int(guild["id"]) for guild in guilds]
+        return [
+            {
+                "id": int(guild["id"]),
+                "name": guild["name"],
+                "icon": guild.get("icon"),
+                # The same people Discord lets add a bot to the server.
+                "can_manage": guild.get("owner", False) or bool(int(guild["permissions"]) & (ADMINISTRATOR | MANAGE_SERVER)),
+            }
+            for guild in guilds
+        ]
 
     async def _request(self, method: str, url: str, token: str | None = None, data: dict | None = None):
         headers = {"Authorization": f"Bearer {token}"} if token else {}

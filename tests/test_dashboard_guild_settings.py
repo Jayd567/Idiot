@@ -78,11 +78,15 @@ class GuildSettingsApiTest(AioHTTPTestCase):
         self.assertIn("mod_flag_threshold", (await resp.json())["errors"])
 
     async def test_unknown_guild_is_400(self):
-        for guild in ("200", "300", "abc", None):
+        # 200 is in the session but the bot has left it.
+        for guild in ("200", "999", "abc", None):
             resp = await self.save({"chat_enabled": False}, guild=guild)
             self.assertEqual(resp.status, 400, guild)
-        self.assertEqual((await self.client.get("/api/guild-settings?guild=300")).status, 400)
+        self.assertEqual((await self.client.get("/api/guild-settings?guild=200")).status, 400)
         self.assertEqual(self.redis.data, {})
+
+    async def test_server_jay_isnt_in_can_be_changed(self):
+        self.assertEqual((await self.save({"chat_enabled": False}, guild="300")).status, 200)
 
     async def test_values_must_be_an_object(self):
         resp = await self.save(["chat_enabled"])
