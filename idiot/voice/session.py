@@ -8,6 +8,7 @@ import time
 
 import discord
 
+from idiot import settings
 from idiot.chat.context import strip_mentions
 from idiot.client import client
 from idiot.config import (
@@ -16,10 +17,8 @@ from idiot.config import (
     BARGE_IN_RMS,
     BARGE_IN_STREAK_CHECKS,
     CONVERSATION_HISTORY_TURNS,
-    TEXT_SPILLOVER_CHANCE,
     TEXT_SPILLOVER_COOLDOWN_SECONDS,
     VOICE_CHANNELS,
-    VOICE_EVENT_COMMENT_CHANCE,
     VOICE_EVENT_COMMENT_COOLDOWN_SECONDS,
     VOICE_MAX_COMMAND_SECONDS,
     VOICE_MIN_RMS,
@@ -139,6 +138,16 @@ class VoiceSession:
             state.command_buf.extend(pcm)
             if chunk_rms >= VOICE_MIN_RMS:
                 state.last_voice_at = time.monotonic()
+
+    @property
+    def guild_id(self) -> int:
+        return self.voice_client.channel.guild.id
+
+    def _setting(self, name: str):
+        return settings.guild_get(self.guild_id, name)
+
+    def _tts_voice(self) -> str:
+        return self._setting("tts_voice")
 
     def start(self):
         self._task = asyncio.create_task(self.watch_loop())
@@ -267,6 +276,8 @@ class VoiceSession:
         state.capturing = False
         pcm = bytes(state.command_buf)
         state.command_buf = bytearray()
+        if not self._setting("voice_replies_enabled"):
+            return
         if len(pcm) / self.bytes_per_second < 0.3:
             log.info("Capture for user %s was basically silence, skipping", user_id)
             return  # basically nothing said after the wake phrase
@@ -320,7 +331,7 @@ class VoiceSession:
             channel_context = await build_voice_channel_context(self.text_channel)
             participants_line = build_voice_participants_line(self.voice_client)
             reply = await ask_claude_voice(
-                display_name, said, channel_context, participants_line,
+                self.guild_id, display_name, said, channel_context, participants_line,
                 state.conversation_history, was_interrupted, speaker_note,
             )
             log.info("Claude voice reply: %r", reply)
@@ -338,7 +349,7 @@ class VoiceSession:
             state.conversation_history.append((said, reply))
             state.conversation_history = state.conversation_history[-CONVERSATION_HISTORY_TURNS:]
 
-            audio = await synthesize_speech(reply)
+            audio = await synthesize_speech(reply, self._tts_voice())
             log.info("Synthesized %s bytes of audio", len(audio) if audio else 0)
             if not audio:
                 log.info("TTS synthesis returned nothing, skipping playback")
@@ -418,7 +429,7 @@ class VoiceSession:
         in the call -- someone joining/leaving, muting/deafening
         themselves, etc. `event_description` is a plain phrase completing
         "{name} just ___". Stays quiet most of the time on purpose (see
-        VOICE_EVENT_COMMENT_CHANCE) -- reacting to literally every single
+        the server's voice_event_comment_chance) -- reacting to literally every single
         one of these would feel like a notification sound, not a person
         noticing."""
         if self._busy:
@@ -426,7 +437,9 @@ class VoiceSession:
         now = time.monotonic()
         if now - self._last_event_comment_at < VOICE_EVENT_COMMENT_COOLDOWN_SECONDS:
             return
-        if random.random() > VOICE_EVENT_COMMENT_CHANCE:
+        if not self._setting("voice_replies_enabled"):
+            return
+        if random.random() > self._setting("voice_event_comment_chance"):
             return
 
         self._last_event_comment_at = now
@@ -435,12 +448,12 @@ class VoiceSession:
             if not self.voice_client.is_connected():
                 return
             participants_line = build_voice_participants_line(self.voice_client)
-            line = await ask_claude_voice_event(event_description, member_display_name, participants_line)
+            line = await ask_claude_voice_event(self.guild_id, event_description, member_display_name, participants_line)
             log.info("Voice event comment (%s, %s): %r", member_display_name, event_description, line)
             if not line:
                 return
 
-            audio = await synthesize_speech(line)
+            audio = await synthesize_speech(line, self._tts_voice())
             if not audio:
                 return
 
@@ -462,7 +475,7 @@ class VoiceSession:
         said anything to him out loud -- this is what makes the call and
         its text channel feel like one shared space instead of two
         separate ones. Stays quiet most of the time on purpose (see
-        TEXT_SPILLOVER_CHANCE) -- a busy text channel posts way more often
+        the server's text_spillover_chance) -- a busy text channel posts way more often
         than people join/leave a call, so this has to be rarer or it
         becomes the dominant thing he does."""
         if self._busy:
@@ -470,7 +483,9 @@ class VoiceSession:
         now = time.monotonic()
         if now - self._last_text_spillover_at < TEXT_SPILLOVER_COOLDOWN_SECONDS:
             return
-        if random.random() > TEXT_SPILLOVER_CHANCE:
+        if not self._setting("voice_replies_enabled"):
+            return
+        if random.random() > self._setting("text_spillover_chance"):
             return
 
         text = strip_mentions(message.content).strip()
@@ -484,13 +499,13 @@ class VoiceSession:
                 return
             participants_line = build_voice_participants_line(self.voice_client)
             line = await ask_claude_voice_text_spillover(
-                message.author.display_name, text, participants_line
+                self.guild_id, message.author.display_name, text, participants_line
             )
             log.info("Text-spillover comment on %r from %s: %r", text, message.author.display_name, line)
             if not line:
                 return
 
-            audio = await synthesize_speech(line)
+            audio = await synthesize_speech(line, self._tts_voice())
             if not audio:
                 return
 

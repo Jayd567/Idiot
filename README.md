@@ -37,8 +37,32 @@ Fill in both `.env` files, then start everything:
 | `GEMINI_API_KEY` | `.env` | No | Turns on moderation |
 | `CLAUDE_MODEL` | `.env` | No | Defaults to `claude-haiku-4-5` |
 | `MENTION_HOURLY_BUDGET_USD` | `.env` | No | Claude spend per user per hour. Defaults to `0.05`. |
+| `DISCORD_CLIENT_SECRET` | `.env` | For the dashboard | Lets you log in to the dashboard with Discord |
+| `DASHBOARD_OWNER_ID` | `.env` | For the dashboard | Your Discord user ID. Nobody else can log in. |
+| `DASHBOARD_PORT` | `.env` | No | Defaults to `8080` |
 
 More settings live in `idiot/config.py` and each feature's `config.py`.
+
+## Dashboard
+
+A control panel at `http://localhost:8080`, only reachable from the computer running the bot.
+
+1. In the [Discord developer portal](https://discord.com/developers/applications), open your bot, go to **OAuth2**, and add `http://localhost:8080/auth/callback` under **Redirects**.
+2. Copy the **Client Secret** into `DISCORD_CLIENT_SECRET`.
+3. Put your own Discord user ID in `DASHBOARD_OWNER_ID` (turn on Developer Mode, right-click yourself, **Copy User ID**).
+4. Restart the bot and open the page. Use `localhost`, not `127.0.0.1`, or the login won't stick.
+
+If the bot logs "couldn't open port 8080", something else on the computer has that port. Set `DASHBOARD_PORT` to another number, such as 8090, and use that port in the redirect too.
+
+Features, Voice and Moderation settings are per server, picked at the top of the page, and apply without a restart. The moderation values in `.env` (such as `MODERATION_FLAG_THRESHOLD`) are now the defaults a server starts with. The mod-log channel is still one channel for every server.
+
+The Rowdiness page ranks members by how often, and how surely, moderation acted on them in the last 30 days, with spam lockouts alongside. It starts empty and fills from the moment this version runs. The Logs page shows the end of `logs/bot.log` and `idiot-voice/logs/idiot-voice.log`.
+
+The bell at the top lists spam lockouts, spent budgets, daily spend over a limit, raid alerts, quarantines and errors in the log. On the Notifications page you can also have Idiot DM you about any of them. For the DMs to arrive, your Discord privacy settings must allow DMs from members of a server you share with him.
+
+Spending has two hard caps, set on the Spending page: a daily cap per server ($1 to start) and a weekly cap across all servers ($4). Once a server reaches its daily cap Idiot stops using Claude there until midnight, and once the week reaches its cap he stops everywhere until Monday. They apply to everyone, you included.
+
+The Servers page lists every server Idiot is in, with totals across all of them. "Add to server" lists the servers you own or can manage that he isn't in yet; Add opens Discord's invite page with that server already picked. The list comes from your last login, so log in again to see servers you've joined since.
 
 ## Commands
 

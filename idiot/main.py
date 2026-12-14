@@ -7,11 +7,13 @@ import logging
 import discord
 from discord import app_commands
 
-from idiot import logs
+from idiot import command_switches, logs, notify, settings, spend
 from idiot.chat.handler import on_message
 from idiot.client import client, tree
 from idiot.command_sync import sync_commands
 from idiot.config import DISCORD_TOKEN
+from idiot.dashboard import server as dashboard
+from idiot.redis_client import quick_redis
 from idiot.voice import bridge
 from idiot.voice.events import on_voice_state_update
 
@@ -41,8 +43,14 @@ def load_features() -> None:
     for name in FEATURES:
         try:
             module = importlib.import_module(name)
+            before = {command.name for command in tree.get_commands()}
             module.register(tree)
             _loaded_features.append(module)
+            # idiot.features.<group>.commands; moderation has no group and is never switched off.
+            parts = name.split(".")
+            if parts[1] == "features":
+                added = {command.name for command in tree.get_commands()} - before
+                command_switches.remember(parts[2], added)
         except Exception:
             log.exception("Failed to load %s", name)
 
@@ -51,7 +59,13 @@ def _start_background_tasks() -> None:
     # on_ready fires again after some reconnects; only start these once.
     if _background_tasks:
         return
-    jobs = [bridge.start(client)]
+    jobs = [bridge.start(client), dashboard.start(client)]
+    try:
+        redis = quick_redis()
+    except ValueError:
+        log.exception("REDIS_URL is invalid, so spend history and saved settings are off")
+    else:
+        jobs += [settings.load_forever(redis), spend.flush_forever(redis, lambda guild_id: getattr(client.get_guild(guild_id), "name", "a server")), notify.run(client, redis)]
     for module in _loaded_features:
         if hasattr(module, "start_background_tasks"):
             jobs.append(module.start_background_tasks(client, log))

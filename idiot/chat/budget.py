@@ -2,33 +2,12 @@
 
 import time
 
-from idiot.config import (
-    MENTION_SPAM_LOCKOUT_SECONDS,
-    MENTION_SPAM_MAX,
-    MENTION_SPAM_WINDOW_SECONDS,
-    PRICE_CACHE_READ_PER_MTOK,
-    PRICE_CACHE_WRITE_PER_MTOK,
-    PRICE_INPUT_PER_MTOK,
-    PRICE_OUTPUT_PER_MTOK,
-)
+from idiot import settings
 
 # user_id -> [hour_bucket, dollars_spent_this_hour, already_told_them_this_hour]
 # In-memory on purpose: a bot restart just gives everyone a fresh hour.
 # beep boop does not compute teehee also ts stops people from fucking spamming this shit so my MONEY DOESNT GET FUCKING DRAINED FUCK YOU AMOGH
 _mention_spend: dict[int, list] = {}
-
-
-def usage_cost_usd(usage) -> float:
-    """Dollar cost of one Messages API response, from its `usage` block."""
-    if usage is None:
-        return 0.0
-    tokens = lambda name: getattr(usage, name, 0) or 0
-    return (
-        tokens("input_tokens") * PRICE_INPUT_PER_MTOK
-        + tokens("output_tokens") * PRICE_OUTPUT_PER_MTOK
-        + tokens("cache_creation_input_tokens") * PRICE_CACHE_WRITE_PER_MTOK
-        + tokens("cache_read_input_tokens") * PRICE_CACHE_READ_PER_MTOK
-    ) / 1_000_000
 
 
 def mention_bucket(user_id: int) -> list:
@@ -42,6 +21,15 @@ def mention_bucket(user_id: int) -> list:
 
 def record_mention_spend(user_id: int, cost_usd: float) -> None:
     mention_bucket(user_id)[1] += cost_usd
+
+
+def mention_spend_this_hour(now: float | None = None) -> dict[int, float]:
+    hour = int((time.time() if now is None else now) // 3600)
+    return {user_id: entry[1] for user_id, entry in _mention_spend.items() if entry[0] == hour}
+
+
+def reset_mention_spend(user_id: int) -> None:
+    _mention_spend.pop(user_id, None)
 
 
 # user_id -> timestamps of their recent @mentions (within the spam window)
@@ -61,15 +49,27 @@ def check_spam(user_id: int, now: float | None = None) -> tuple[bool, bool]:
     if _spam_lockout_until.get(user_id, 0) > now:
         return True, False
 
-    window_start = now - MENTION_SPAM_WINDOW_SECONDS
+    window_start = now - settings.get("mention_spam_window_seconds")
     recent = [t for t in _recent_mentions.get(user_id, []) if t > window_start]
     recent.append(now)
-    if len(recent) >= MENTION_SPAM_MAX:
-        _spam_lockout_until[user_id] = now + MENTION_SPAM_LOCKOUT_SECONDS
+    if len(recent) >= settings.get("mention_spam_max"):
+        _spam_lockout_until[user_id] = now + settings.get("mention_spam_lockout_seconds")
         _recent_mentions.pop(user_id, None)
         return True, True
     _recent_mentions[user_id] = recent
     return False, False
+
+
+def active_lockouts(now: float | None = None) -> dict[int, int]:
+    now = time.time() if now is None else now
+    for user_id in [u for u, until in _spam_lockout_until.items() if until <= now]:
+        del _spam_lockout_until[user_id]
+    return {user_id: int(until - now) for user_id, until in _spam_lockout_until.items()}
+
+
+def unlock(user_id: int) -> None:
+    _spam_lockout_until.pop(user_id, None)
+    _recent_mentions.pop(user_id, None)
 
 
 def spam_lockout_minutes_left(user_id: int, now: float | None = None) -> int:

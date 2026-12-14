@@ -1,9 +1,30 @@
 """Just enough of redis.asyncio, in memory, to test the economy offline."""
 
+from fnmatch import fnmatchcase
+
 
 class FakeRedis:
     def __init__(self):
         self.data = {}
+        self.published = []
+
+    async def publish(self, channel, data):
+        self.published.append((channel, data))
+
+    async def ping(self):
+        return True
+
+    async def hincrby(self, key, field, amount):
+        fields = self.data.setdefault(key, {})
+        fields[field] = int(fields.get(field, 0)) + amount
+
+    async def hdel(self, key, *fields):
+        for field in fields:
+            self.data.get(key, {}).pop(field, None)
+
+    async def hincrbyfloat(self, key, field, amount):
+        fields = self.data.setdefault(key, {})
+        fields[field] = float(fields.get(field, 0)) + amount
 
     async def get(self, key):
         value = self.data.get(key)
@@ -34,7 +55,7 @@ class FakeRedis:
         return key in self.data
 
     async def delete(self, key):
-        self.data.pop(key, None)
+        return int(self.data.pop(key, None) is not None)
 
     async def getdel(self, key):
         return self.data.pop(key, None)
@@ -44,6 +65,11 @@ class FakeRedis:
 
     async def hgetall(self, key):
         return dict(self.data.get(key, {}))
+
+    async def scan_iter(self, match="*"):
+        for key in list(self.data):
+            if fnmatchcase(key, match):
+                yield key
 
     async def sadd(self, key, member):
         self.data.setdefault(key, set()).add(member)
@@ -63,11 +89,30 @@ class FakeRedis:
     async def zadd(self, key, mapping):
         self.data.setdefault(key, {}).update(mapping)
 
+    async def zremrangebyscore(self, key, low, high):
+        scores = self.data.get(key, {})
+        for member in [m for m, score in scores.items() if low <= score <= high]:
+            del scores[member]
+
+    async def zrangebyscore(self, key, low, high):
+        return [m for m, score in sorted(self.data.get(key, {}).items(), key=lambda item: item[1]) if low <= score <= high]
+
     async def zrem(self, key, member):
         self.data.get(key, {}).pop(member, None)
+
+    async def lpush(self, key, value):
+        self.data.setdefault(key, []).insert(0, value)
+
+    async def lrange(self, key, start, stop):
+        items = self.data.get(key, [])
+        return items[start:] if stop == -1 else items[start:stop + 1]
+
+    async def mget(self, keys):
+        return [self.data.get(key) for key in keys]
 
     async def rpush(self, key, value):
         self.data.setdefault(key, []).append(value)
 
     async def ltrim(self, key, start, stop):
-        pass
+        if key in self.data:
+            self.data[key] = self.data[key][start:] if stop == -1 else self.data[key][start:stop + 1]

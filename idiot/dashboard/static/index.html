@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Idiot</title>
+  <link id="favicon" rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/format.js" defer></script>
+  <script src="/static/charts.js" defer></script>
+  <script src="/static/spending.js" defer></script>
+  <script src="/static/switches.js" defer></script>
+  <script src="/static/moderation.js" defer></script>
+  <script src="/static/rowdiness.js" defer></script>
+  <script src="/static/logs.js" defer></script>
+  <script src="/static/notifications.js" defer></script>
+  <script src="/static/servers.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img id="bot-avatar" class="avatar" alt="" hidden>
+      <span>Idiot</span>
+    </div>
+
+    <label class="picker">
+      <img id="guild-icon" class="avatar avatar-small" alt="" hidden>
+      <select id="guild-select" aria-label="Server"></select>
+    </label>
+
+    <a href="#servers" class="button add-server">
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>
+      Add to server
+    </a>
+
+    <div class="bell">
+      <button id="bell-button" class="bell-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"/></svg>
+        <span id="bell-count" class="badge" hidden></span>
+      </button>
+      <div id="bell-menu" class="menu bell-menu" hidden>
+        <ul id="bell-items" class="notify-items"></ul>
+        <p id="bell-empty" class="detail" hidden>Nothing yet.</p>
+        <a href="#notifications" class="bell-all">All notifications</a>
+      </div>
+    </div>
+
+    <div class="user">
+      <button id="user-button" class="user-button" type="button" aria-haspopup="menu" aria-expanded="false">
+        <img id="user-avatar" class="avatar" alt="" hidden>
+        <span id="user-name"></span>
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chevron-down"/></svg>
+      </button>
+      <div id="user-menu" class="menu" role="menu" hidden>
+        <button id="logout" type="button" role="menuitem">
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#log-out"/></svg>
+          Log out
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="offline-bar" class="offline-bar" hidden>Can't reach the bot</div>
+
+  <div class="layout">
+    <nav class="sidebar">
+      <a href="#overview" class="nav-item" data-view="overview">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#layout-dashboard"/></svg>
+        Overview
+      </a>
+      <a href="#servers" class="nav-item" data-view="servers">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#server"/></svg>
+        Servers
+      </a>
+      <a href="#spending" class="nav-item" data-view="spending">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#wallet"/></svg>
+        Spending
+      </a>
+      <a href="#features" class="nav-item" data-view="features">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#toggle-right"/></svg>
+        Features
+      </a>
+      <a href="#voice" class="nav-item" data-view="voice">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#mic"/></svg>
+        Voice
+      </a>
+      <a href="#moderation" class="nav-item" data-view="moderation">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>
+        Moderation
+      </a>
+      <a href="#rowdiness" class="nav-item" data-view="rowdiness">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#flame"/></svg>
+        Rowdiness
+      </a>
+      <a href="#logs" class="nav-item" data-view="logs">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scroll-text"/></svg>
+        Logs
+      </a>
+      <a href="#notifications" class="nav-item" data-view="notifications">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"/></svg>
+        Notifications
+      </a>
+    </nav>
+
+    <main class="main">
+      <section id="view-overview" class="view">
+        <h1>Overview</h1>
+
+        <div class="cards">
+          <article class="card">
+            <h2>Bot</h2>
+            <p class="state"><span id="bot-dot" class="dot"></span><span id="bot-state">Loading</span></p>
+            <p id="bot-detail" class="detail"></p>
+            <p id="bot-uptime" class="detail"></p>
+          </article>
+
+          <article class="card">
+            <h2>Redis</h2>
+            <p class="state"><span id="redis-dot" class="dot"></span><span id="redis-state">Loading</span></p>
+          </article>
+
+          <article class="card">
+            <h2>Voice bridge</h2>
+            <p class="state"><span id="bridge-dot" class="dot"></span><span id="bridge-state">Loading</span></p>
+            <p id="bridge-detail" class="detail"></p>
+            <p id="call-detail" class="detail"></p>
+          </article>
+
+          <article class="card">
+            <h2>Spend today</h2>
+            <p id="overview-spend" class="stat-value">-</p>
+            <p id="overview-spend-note" class="detail" hidden>Only since Redis went down</p>
+          </article>
+
+          <article class="card">
+            <h2>Spam lockouts</h2>
+            <p id="overview-lockouts" class="stat-value">-</p>
+          </article>
+
+          <article class="card">
+            <h2>Flags today</h2>
+            <p id="overview-flags" class="stat-value">-</p>
+            <p id="overview-flags-note" class="detail" hidden>Needs Redis</p>
+          </article>
+
+          <article class="card">
+            <h2>Turned off here</h2>
+            <p id="overview-off">-</p>
+          </article>
+        </div>
+
+        <section class="card">
+          <h2>Recent problems</h2>
+          <ul id="problems" class="problems"></ul>
+          <p id="no-problems" class="detail" hidden>Nothing in the log.</p>
+        </section>
+      </section>
+
+      <section id="view-servers" class="view" hidden>
+        <h1>Servers</h1>
+
+        <div class="cards">
+          <article class="card">
+            <h2>Servers</h2>
+            <p id="servers-count" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Members</h2>
+            <p id="servers-members" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Flags today</h2>
+            <p id="servers-flags" class="stat-value">-</p>
+            <p id="servers-flags-note" class="detail" hidden>Needs Redis</p>
+          </article>
+          <article class="card">
+            <h2>In calls</h2>
+            <p id="servers-calls" class="stat-value">-</p>
+          </article>
+        </div>
+
+        <section class="card">
+          <h2>Add Idiot to a server</h2>
+          <p class="detail">Servers you own or can manage. Discord opens in a new tab to confirm.</p>
+          <ul id="servers-add" class="rows server-rows"></ul>
+          <p id="servers-add-empty" class="detail" hidden></p>
+        </section>
+
+        <section class="card">
+          <h2>Servers Idiot is in</h2>
+          <ul id="servers-list" class="rows server-rows"></ul>
+          <p id="servers-empty" class="detail" hidden>Idiot isn't in any servers yet.</p>
+        </section>
+      </section>
+
+      <section id="view-spending" class="view" hidden>
+        <h1>Spending &amp; limits</h1>
+
+        <div class="cards">
+          <article class="card">
+            <h2>This hour</h2>
+            <p id="spend-hour" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>Today</h2>
+            <p id="spend-today" class="stat-value">-</p>
+          </article>
+          <article class="card">
+            <h2>This week</h2>
+            <p id="spend-week" class="stat-value">-</p>
+            <p id="spend-week-cap" class="detail"></p>
+          </article>
+          <article class="card">
+            <h2>Spam lockouts</h2>
+            <p id="spend-lockout-count" class="stat-value">-</p>
+          </article>
+        </div>
+        <p id="spend-partial" class="notice" hidden>Redis is offline, so these totals only count spend since it went down.</p>
+
+        <section class="card chart-card">
+          <h2>Last 24 hours</h2>
+          <div class="chart-box">
+            <canvas id="hourly-chart" aria-label="Claude spend per hour for the last 24 hours"></canvas>
+            <p id="hourly-empty" class="chart-empty" hidden>Spend history needs Redis.</p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="hourly-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <section class="card chart-card">
+          <h2>Last 30 days</h2>
+          <div class="chart-box">
+            <canvas id="daily-chart" aria-label="Claude spend per day for the last 30 days"></canvas>
+            <p id="daily-empty" class="chart-empty" hidden>Spend history needs Redis.</p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="daily-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <section class="card">
+          <h2>Today, per server</h2>
+          <ul id="server-spend" class="rows"></ul>
+          <p id="server-spend-empty" class="detail" hidden>Nothing spent in any server today.</p>
+        </section>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>This hour, per user</h2>
+            <ul id="user-spend" class="rows"></ul>
+            <p id="user-spend-empty" class="detail" hidden>Nobody has used Idiot this hour.</p>
+          </section>
+
+          <section class="card">
+            <h2>Spam lockouts</h2>
+            <ul id="lockouts" class="rows"></ul>
+            <p id="lockouts-empty" class="detail" hidden>Nobody is locked out.</p>
+          </section>
+        </div>
+
+        <section class="card">
+          <h2>Limits</h2>
+          <form id="limits" class="limits" novalidate>
+            <div class="field-pair">
+              <label class="field">
+                <span>Daily cap per server ($)</span>
+                <input name="daily_server_cap_usd" type="number" min="0" max="10" step="0.01">
+                <span class="field-error" data-for="daily_server_cap_usd"></span>
+              </label>
+              <label class="field">
+                <span>Weekly cap, all servers ($)</span>
+                <input name="weekly_cap_usd" type="number" min="0" max="70" step="0.01">
+                <span class="field-error" data-for="weekly_cap_usd"></span>
+              </label>
+            </div>
+            <p class="detail">Idiot stops using Claude in a server once it reaches the daily cap, until midnight, and everywhere once the week reaches the weekly cap, until Monday. 0 turns a cap off.</p>
+            <label class="field">
+              <span>Hourly budget per user ($)</span>
+              <input name="mention_hourly_budget_usd" type="number" min="0" max="10" step="0.01">
+              <span class="field-error" data-for="mention_hourly_budget_usd"></span>
+            </label>
+            <div class="field">
+              <span>Spam lockout</span>
+              <p class="inline-fields">
+                <input name="mention_spam_max" type="number" min="2" max="100" step="1" aria-label="Mentions">
+                mentions within
+                <input name="mention_spam_window_seconds" type="number" min="10" max="3600" step="1" aria-label="Seconds">
+                seconds locks someone out for
+                <input name="lockout_minutes" type="number" min="1" max="1440" step="1" aria-label="Minutes">
+                minutes
+              </p>
+              <span class="field-error" data-for="mention_spam_max"></span>
+              <span class="field-error" data-for="mention_spam_window_seconds"></span>
+              <span class="field-error" data-for="mention_spam_lockout_seconds"></span>
+            </div>
+            <label class="field">
+              <span>Users with no hourly budget or spam lockout (one user ID per line)</span>
+              <textarea name="mention_budget_exempt_user_ids" rows="3" spellcheck="false"></textarea>
+              <span class="field-error" data-for="mention_budget_exempt_user_ids"></span>
+            </label>
+            <p class="form-actions">
+              <button type="submit" class="button button-primary">Save</button>
+              <span id="limits-status" class="detail" role="status"></span>
+            </p>
+          </form>
+        </section>
+      </section>
+
+      <section id="view-features" class="view" hidden>
+        <h1>Features</h1>
+        <p class="detail page-note">For the server picked at the top. Changes apply straight away.</p>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Bot</h2>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Chat replies</span><span class="detail">Answers when someone @mentions him</span></span>
+                <input type="checkbox" role="switch" data-setting="chat_enabled">
+              </label>
+              <span class="field-error" data-for="chat_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Random reactions</span><span class="detail">Now and then drops an emoji on a message</span></span>
+                <input type="checkbox" role="switch" data-setting="reactions_enabled">
+              </label>
+              <span class="field-error" data-for="reactions_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Voice</span><span class="detail">/joincall works, and he stays in calls</span></span>
+                <input type="checkbox" role="switch" data-setting="voice_enabled">
+              </label>
+              <span class="field-error" data-for="voice_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Moderation</span><span class="detail">Checks every message and flags or deletes</span></span>
+                <input type="checkbox" role="switch" data-setting="moderation_enabled">
+              </label>
+              <span class="field-error" data-for="moderation_enabled"></span>
+            </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <h2>Commands</h2>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Economy</span><span class="detail">/balance, /work, /shop, /bank, the market</span></span>
+                <input type="checkbox" role="switch" data-setting="group_economy">
+              </label>
+              <span class="field-error" data-for="group_economy"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Games</span><span class="detail">/wordle, /minesweeper, /trivia and the rest</span></span>
+                <input type="checkbox" role="switch" data-setting="group_games">
+              </label>
+              <span class="field-error" data-for="group_games"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Gambling</span><span class="detail">/slots, /blackjack, /roulette and the rest</span></span>
+                <input type="checkbox" role="switch" data-setting="group_gambling">
+              </label>
+              <span class="field-error" data-for="group_gambling"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Crypto</span><span class="detail">/crypto</span></span>
+                <input type="checkbox" role="switch" data-setting="group_crypto">
+              </label>
+              <span class="field-error" data-for="group_crypto"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Meme stocks</span><span class="detail">/meme</span></span>
+                <input type="checkbox" role="switch" data-setting="group_meme">
+              </label>
+              <span class="field-error" data-for="group_meme"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Restaurant</span><span class="detail">/restaurant</span></span>
+                <input type="checkbox" role="switch" data-setting="group_restaurant">
+              </label>
+              <span class="field-error" data-for="group_restaurant"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Pets</span><span class="detail">/pet</span></span>
+                <input type="checkbox" role="switch" data-setting="group_pets">
+              </label>
+              <span class="field-error" data-for="group_pets"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Activities</span><span class="detail">/hunt, /dig, /farm</span></span>
+                <input type="checkbox" role="switch" data-setting="group_activities">
+              </label>
+              <span class="field-error" data-for="group_activities"></span>
+            </li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-voice" class="view" hidden>
+        <h1>Voice</h1>
+        <p class="detail page-note">For the server picked at the top.</p>
+
+        <section class="card">
+          <h2>Call</h2>
+          <div class="call-row">
+            <p id="voice-call">Not in a call</p>
+            <button id="voice-leave" type="button" class="button" hidden>Leave call</button>
+          </div>
+          <span id="voice-leave-error" class="field-error"></span>
+        </section>
+
+        <section class="card">
+          <h2>Behaviour</h2>
+          <ul class="switches">
+          <li>
+            <label class="switch-row">
+              <span><span class="switch-label">Talks in calls</span><span class="detail">Answers &ldquo;hey Idiot&rdquo; and comments on his own</span></span>
+              <input type="checkbox" role="switch" data-setting="voice_replies_enabled">
+            </label>
+            <span class="field-error" data-for="voice_replies_enabled"></span>
+          </li>
+          </ul>
+          <form class="limits guild-form" novalidate>
+            <label class="field">
+              <span>Chance he comments when someone joins or leaves (%)</span>
+              <input name="voice_event_comment_chance" type="number" min="0" max="100" step="1" data-scale="100">
+              <span class="field-error" data-for="voice_event_comment_chance"></span>
+            </label>
+            <label class="field">
+              <span>Chance he reacts out loud to the call's text channel (%)</span>
+              <input name="text_spillover_chance" type="number" min="0" max="100" step="1" data-scale="100">
+              <span class="field-error" data-for="text_spillover_chance"></span>
+            </label>
+            <label class="field">
+              <span>Voice</span>
+              <select name="tts_voice" id="tts-voice"></select>
+              <span class="field-error" data-for="tts_voice"></span>
+            </label>
+            <p class="form-actions">
+              <button type="submit" class="button button-primary">Save</button>
+              <span class="detail form-status" role="status"></span>
+            </p>
+          </form>
+        </section>
+      </section>
+
+      <section id="view-moderation" class="view" hidden>
+        <h1>Moderation</h1>
+        <p class="detail page-note">For the server picked at the top, except the mod-log channel.</p>
+
+        <section class="card chart-card">
+          <h2>Last 30 days</h2>
+          <div class="chart-box">
+            <canvas id="mod-daily-chart" aria-label="Messages flagged, deleted and quarantined per day for the last 30 days"></canvas>
+            <p id="mod-daily-empty" class="chart-empty" hidden></p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="mod-daily-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <section class="card chart-card">
+          <h2>By category</h2>
+          <div class="chart-box">
+            <canvas id="mod-category-chart" aria-label="Moderation cases by category for the last 30 days"></canvas>
+            <p id="mod-category-empty" class="chart-empty" hidden></p>
+          </div>
+          <details>
+            <summary>Show table</summary>
+            <table id="mod-category-table" class="data-table"></table>
+          </details>
+        </section>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Switches</h2>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Moderation</span><span class="detail">Checks every message and flags or deletes</span></span>
+                <input type="checkbox" role="switch" data-setting="moderation_enabled">
+              </label>
+              <span class="field-error" data-for="moderation_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Quarantine</span><span class="detail">Takes away a member's roles on the worst messages</span></span>
+                <input type="checkbox" role="switch" data-setting="quarantine_enabled">
+              </label>
+              <span class="field-error" data-for="quarantine_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Images</span><span class="detail">Checks pictures and GIFs too (flags only)</span></span>
+                <input type="checkbox" role="switch" data-setting="image_moderation_enabled">
+              </label>
+              <span class="field-error" data-for="image_moderation_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Raid detection</span><span class="detail">Scores higher when several accounts post the same thing</span></span>
+                <input type="checkbox" role="switch" data-setting="raid_detection_enabled">
+              </label>
+              <span class="field-error" data-for="raid_detection_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Shadow mode</span><span class="detail">Posts what test settings would have done, without acting</span></span>
+                <input type="checkbox" role="switch" data-setting="shadow_mode_enabled">
+              </label>
+              <span class="field-error" data-for="shadow_mode_enabled"></span>
+            </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <h2>Thresholds</h2>
+            <form class="limits guild-form" novalidate>
+              <p class="detail">How sure the model has to be before each action.</p>
+            <label class="field">
+              <span>Flag at (%)</span>
+              <input name="mod_flag_threshold" type="number" min="0" max="100" step="1">
+              <span class="field-error" data-for="mod_flag_threshold"></span>
+            </label>
+            <label class="field">
+              <span>Delete at (%)</span>
+              <input name="mod_delete_threshold" type="number" min="0" max="100" step="1">
+              <span class="field-error" data-for="mod_delete_threshold"></span>
+            </label>
+            <label class="field">
+              <span>Quarantine at (%)</span>
+              <input name="quarantine_threshold" type="number" min="0" max="100" step="1">
+              <span class="field-error" data-for="quarantine_threshold"></span>
+            </label>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
+          </section>
+        </div>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Mod-log channel (all servers)</h2>
+            <div class="limits">
+              <label class="field">
+                <span>Where flags and deletions are posted</span>
+                <select id="log-channel"></select>
+                <span id="log-channel-error" class="field-error"></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Lockdown</h2>
+            <p id="lockdown-state">-</p>
+            <p class="detail">Stops @everyone sending messages in every text channel.</p>
+            <p class="form-actions">
+              <button id="lock" type="button" class="button">Lock server</button>
+              <button id="unlock" type="button" class="button">Unlock</button>
+              <span id="lockdown-status" class="detail" role="status"></span>
+            </p>
+          </section>
+        </div>
+
+        <section class="card">
+          <h2>Recent cases</h2>
+          <ul id="cases" class="cases"></ul>
+          <p id="cases-empty" class="detail" hidden>No cases yet. Flagged and deleted messages show up here.</p>
+        </section>
+      </section>
+
+      <section id="view-rowdiness" class="view" hidden>
+        <h1>Rowdiness</h1>
+        <p class="detail page-note">Score adds up how sure moderation was on each case in the last 30 days. Deletions count double and quarantines triple.</p>
+        <p id="rowdy-offline" class="notice" hidden>Rowdiness needs Redis, which is offline.</p>
+
+        <section class="card">
+          <h2>Ranking</h2>
+          <table id="rowdy-table" class="data-table rowdy-table"></table>
+          <p id="rowdy-empty" class="detail" hidden>Nobody has been flagged in the last 30 days.</p>
+        </section>
+
+        <section id="rowdy-detail" class="card" hidden>
+          <h2 id="rowdy-name"></h2>
+          <ul id="rowdy-cases" class="cases"></ul>
+          <p id="rowdy-cases-empty" class="detail" hidden>No saved cases for them in this server. Older ones expire.</p>
+          <p class="form-actions">
+            <button id="rowdy-reset" type="button" class="button">Reset history</button>
+            <span id="rowdy-status" class="detail" role="status"></span>
+          </p>
+        </section>
+      </section>
+
+      <section id="view-logs" class="view" hidden>
+        <h1>Logs</h1>
+
+        <section class="card">
+          <div class="log-controls">
+            <label class="field">
+              <span>Log</span>
+              <select id="log-source">
+                <option value="bot">Bot</option>
+                <option value="voice">Voice</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Show</span>
+              <select id="log-level">
+                <option value="DEBUG">Everything</option>
+                <option value="INFO" selected>Info and up</option>
+                <option value="WARNING">Warnings and errors</option>
+                <option value="ERROR">Errors only</option>
+              </select>
+            </label>
+            <label class="field log-search">
+              <span>Search</span>
+              <input id="log-search" type="search" autocomplete="off">
+            </label>
+            <label class="check">
+              <input id="log-follow" type="checkbox" checked>
+              Follow new lines
+            </label>
+          </div>
+          <div id="log-box" class="log-box" tabindex="0" aria-label="Log lines"></div>
+          <p id="log-note" class="detail"></p>
+        </section>
+      </section>
+
+      <section id="view-notifications" class="view" hidden>
+        <h1>Notifications</h1>
+        <p id="notify-offline" class="notice" hidden>Notifications need Redis, which is offline.</p>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Recent</h2>
+            <ul id="notify-items" class="notify-items"></ul>
+            <p id="notify-empty" class="detail" hidden>Nothing yet.</p>
+          </section>
+
+          <section class="card">
+            <h2>Send me a DM for</h2>
+            <ul id="notify-switches" class="switches"></ul>
+            <form id="notify-limit" class="limits" novalidate>
+              <label class="field">
+                <span>Daily spend limit ($)</span>
+                <input name="notify_daily_spend_usd" type="number" min="0" max="1000" step="0.01">
+                <span class="field-error" data-for="notify_daily_spend_usd"></span>
+              </label>
+              <p class="detail">Notifies once a day when Claude spend goes over this. 0 turns it off.</p>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span id="notify-limit-status" class="detail" role="status"></span>
+              </p>
+            </form>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
