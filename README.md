@@ -52,6 +52,10 @@ A control panel at `http://localhost:8080`, only reachable from the computer run
 3. Put your own Discord user ID in `DASHBOARD_OWNER_ID` (turn on Developer Mode, right-click yourself, **Copy User ID**).
 4. Restart the bot and open the page. Use `localhost`, not `127.0.0.1`, or the login won't stick.
 
+If the bot logs "couldn't open port 8080", something else on the computer has that port. Set `DASHBOARD_PORT` to another number, such as 8090, and use that port in the redirect too.
+
+Features, Voice and Moderation settings are per server, picked at the top of the page, and apply without a restart. The moderation values in `.env` (such as `MODERATION_FLAG_THRESHOLD`) are now the defaults a server starts with. The mod-log channel is still one channel for every server.
+
 ## Commands
 
 | Category | Commands |
