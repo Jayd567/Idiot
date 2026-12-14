@@ -40,6 +40,7 @@ class RowdinessApiTest(AioHTTPTestCase):
         for patch in (
             mock.patch.object(engine, "_get_redis", AsyncMock(return_value=self.redis)),
             mock.patch.object(engine, "reset_user_history", self.reset_history),
+            mock.patch.object(rowdy, "client", return_value=self.redis),
         ):
             patch.start()
             self.addCleanup(patch.stop)
