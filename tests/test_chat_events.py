@@ -1,4 +1,4 @@
-"""What the chat handler records and reports: spam lockouts and spent budgets.
+"""What the chat handler records and reports: spam lockouts, spent budgets and spend caps.
 
 Run from the repo root: python -m unittest
 """
@@ -6,10 +6,11 @@ import asyncio
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
-from idiot import notify, rowdy
-from idiot.chat import handler
+from idiot import notify, rowdy, spend
+from idiot.chat import handler, reactions, replies
+from idiot.voice import replies as voice_replies
 from tests.fake_redis import FakeRedis
 
 
@@ -56,6 +57,51 @@ class ChatEventsTest(unittest.IsolatedAsyncioTestCase):
             await handler.on_message(mention(3))
             await handler.on_message(mention(3))
         notify.send.assert_called_once_with("over_budget", "sam used up their hourly budget in The Idiot Zone")
+
+    async def test_cap_reply_once_per_server(self):
+        capped = {3: "day", 4: "day", None: "week"}
+        sent = []
+        with patch.object(spend, "cap_reached", side_effect=lambda guild_id, now: capped[guild_id]), \
+                patch.object(handler, "_cap_replied", set()):
+            for guild_id in (3, 3, 4, None, None):
+                message = mention(guild_id)
+                await handler.on_message(message)
+                sent += [(guild_id, call.args[0]) for call in message.reply.await_args_list]
+        self.assertEqual(sent, [
+            (3, "i'm out of juice for today. back tomorrow"),
+            (4, "i'm out of juice for today. back tomorrow"),
+            (None, "i'm out of juice for the week. back monday"),
+        ])
+
+    async def test_capped_server_doesnt_call_claude(self):
+        with patch.object(spend, "cap_reached", return_value="day"), \
+                patch.object(handler, "ask_claude", AsyncMock()) as ask, \
+                patch.object(handler, "check_spam") as check_spam:
+            await handler.on_message(mention(3))
+        ask.assert_not_awaited()
+        check_spam.assert_not_called()
+
+    async def test_reaction_skipped_when_capped(self):
+        message = SimpleNamespace(guild=SimpleNamespace(id=3), channel=SimpleNamespace(id=8), content="lol")
+        with patch.object(spend, "cap_reached", return_value="day"), \
+                patch.object(reactions.random, "random", return_value=0), \
+                patch.object(reactions, "_pick_reaction_emoji") as pick:
+            await reactions.maybe_react(message)
+        pick.assert_not_called()
+
+    async def test_mention_charged_to_its_server(self):
+        response = SimpleNamespace(content=[SimpleNamespace(type="text", text="hi")], usage=None)
+        with patch.object(replies, "create_message", return_value=response) as create:
+            await replies.ask_claude("", "", "yo", [], guild_id=3)
+        self.assertEqual(create.call_args.args, ("mention", 3))
+
+    async def test_voice_reply_stops_quietly_at_the_cap(self):
+        with patch.object(voice_replies, "create_message", Mock(side_effect=spend.CapReached("day"))) as create, \
+                patch.object(voice_replies.log, "exception") as logged:
+            self.assertIsNone(await voice_replies.ask_claude_voice(9, "sam", "hello"))
+            self.assertIsNone(await voice_replies.ask_claude_voice_farewell(9, "sam"))
+        self.assertEqual({call.args[:2] for call in create.call_args_list}, {("voice", 9)})
+        logged.assert_not_called()
 
     async def test_lockout_in_dms_is_not_recorded(self):
         await handler.on_message(mention(None))

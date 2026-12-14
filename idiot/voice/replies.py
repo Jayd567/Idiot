@@ -7,6 +7,7 @@ import discord
 
 from idiot.chat.context import strip_mentions
 from idiot.claude import create_message
+from idiot.spend import CapReached
 from idiot.config import CLAUDE_MODEL, CONTEXT_MESSAGE_COUNT
 from idiot.prompt import SYSTEM_PROMPT, current_time_note
 
@@ -53,6 +54,7 @@ def build_voice_participants_line(voice_client: discord.VoiceClient) -> str:
 
 
 def _call_claude_voice(
+    guild_id: int,
     user_display_name: str,
     said: str,
     channel_context: str = "",
@@ -141,6 +143,7 @@ def _call_claude_voice(
     )
     response = create_message(
         "voice",
+        guild_id,
         model=CLAUDE_MODEL,
         max_tokens=70,
         temperature=0.9,
@@ -166,6 +169,7 @@ def _call_claude_voice(
 
 
 async def ask_claude_voice(
+    guild_id: int,
     user_display_name: str,
     said: str,
     channel_context: str = "",
@@ -178,6 +182,7 @@ async def ask_claude_voice(
     try:
         return await asyncio.to_thread(
             _call_claude_voice,
+            guild_id,
             user_display_name,
             said,
             channel_context,
@@ -186,6 +191,8 @@ async def ask_claude_voice(
             was_interrupted,
             speaker_awareness_note,
         )
+    except CapReached:
+        return None
     except Exception:
         log.exception("Claude voice call failed")
         return None
@@ -205,7 +212,7 @@ def _trim_to_full_sentence(text: str, stop_reason: str | None) -> str:
 
 
 def _call_claude_voice_event(
-    event_description: str, member_display_name: str, participants_line: str
+    guild_id: int, event_description: str, member_display_name: str, participants_line: str
 ) -> str:
     """Blocking call: a short unprompted reaction to something happening
     in the call he's in -- someone joining/leaving, muting/deafening
@@ -233,6 +240,7 @@ def _call_claude_voice_event(
     )
     response = create_message(
         "voice",
+        guild_id,
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,
@@ -246,19 +254,21 @@ def _call_claude_voice_event(
 
 
 async def ask_claude_voice_event(
-    event_description: str, member_display_name: str, participants_line: str
+    guild_id: int, event_description: str, member_display_name: str, participants_line: str
 ) -> str | None:
     """Async wrapper for _call_claude_voice_event, run off the event loop."""
     try:
         return await asyncio.to_thread(
-            _call_claude_voice_event, event_description, member_display_name, participants_line
+            _call_claude_voice_event, guild_id, event_description, member_display_name, participants_line
         )
+    except CapReached:
+        return None
     except Exception:
         log.exception("Claude voice event call failed")
         return None
 
 
-def _call_claude_voice_farewell(participants_line: str) -> str:
+def _call_claude_voice_farewell(guild_id: int, participants_line: str) -> str:
     """Blocking call: a short in-character exit line for when Idiot
     himself is about to leave a call, so leaving is an actual moment
     instead of him just silently vanishing mid-conversation."""
@@ -276,6 +286,7 @@ def _call_claude_voice_farewell(participants_line: str) -> str:
     prompt = f"You're about to leave this voice call.{participants_block}\n\nSay your exit line."
     response = create_message(
         "voice",
+        guild_id,
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,
@@ -288,17 +299,19 @@ def _call_claude_voice_farewell(participants_line: str) -> str:
     return _trim_to_full_sentence(text, response.stop_reason)
 
 
-async def ask_claude_voice_farewell(participants_line: str) -> str | None:
+async def ask_claude_voice_farewell(guild_id: int, participants_line: str) -> str | None:
     """Async wrapper for _call_claude_voice_farewell, run off the event loop."""
     try:
-        return await asyncio.to_thread(_call_claude_voice_farewell, participants_line)
+        return await asyncio.to_thread(_call_claude_voice_farewell, guild_id, participants_line)
+    except CapReached:
+        return None
     except Exception:
         log.exception("Claude voice farewell call failed")
         return None
 
 
 def _call_claude_voice_text_spillover(
-    author_display_name: str, message_text: str, participants_line: str
+    guild_id: int, author_display_name: str, message_text: str, participants_line: str
 ) -> str:
     """Blocking call: a short unprompted OUT LOUD reaction, spoken into a
     call he's currently in, to a message someone posted in that call's
@@ -329,6 +342,7 @@ def _call_claude_voice_text_spillover(
     )
     response = create_message(
         "voice",
+        guild_id,
         model=CLAUDE_MODEL,
         max_tokens=60,
         temperature=0.9,
@@ -342,13 +356,15 @@ def _call_claude_voice_text_spillover(
 
 
 async def ask_claude_voice_text_spillover(
-    author_display_name: str, message_text: str, participants_line: str
+    guild_id: int, author_display_name: str, message_text: str, participants_line: str
 ) -> str | None:
     """Async wrapper for _call_claude_voice_text_spillover, run off the event loop."""
     try:
         return await asyncio.to_thread(
-            _call_claude_voice_text_spillover, author_display_name, message_text, participants_line
+            _call_claude_voice_text_spillover, guild_id, author_display_name, message_text, participants_line
         )
+    except CapReached:
+        return None
     except Exception:
         log.exception("Claude voice text-spillover call failed")
         return None

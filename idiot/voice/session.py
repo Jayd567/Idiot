@@ -331,7 +331,7 @@ class VoiceSession:
             channel_context = await build_voice_channel_context(self.text_channel)
             participants_line = build_voice_participants_line(self.voice_client)
             reply = await ask_claude_voice(
-                display_name, said, channel_context, participants_line,
+                self.guild_id, display_name, said, channel_context, participants_line,
                 state.conversation_history, was_interrupted, speaker_note,
             )
             log.info("Claude voice reply: %r", reply)
@@ -448,7 +448,7 @@ class VoiceSession:
             if not self.voice_client.is_connected():
                 return
             participants_line = build_voice_participants_line(self.voice_client)
-            line = await ask_claude_voice_event(event_description, member_display_name, participants_line)
+            line = await ask_claude_voice_event(self.guild_id, event_description, member_display_name, participants_line)
             log.info("Voice event comment (%s, %s): %r", member_display_name, event_description, line)
             if not line:
                 return
@@ -499,7 +499,7 @@ class VoiceSession:
                 return
             participants_line = build_voice_participants_line(self.voice_client)
             line = await ask_claude_voice_text_spillover(
-                message.author.display_name, text, participants_line
+                self.guild_id, message.author.display_name, text, participants_line
             )
             log.info("Text-spillover comment on %r from %s: %r", text, message.author.display_name, line)
             if not line:
