@@ -27,8 +27,9 @@ import uuid
 from dataclasses import dataclass
 
 import discord
+from redis.exceptions import RedisError
 
-from idiot import ROOT, settings
+from idiot import ROOT, rowdy, settings
 # The on/off switches and thresholds are per server (idiot/settings.py); these
 # are their defaults. config.py parses them from .env.
 from idiot.config import (
@@ -1297,13 +1298,21 @@ async def _save_decision(decision_id: str, data: dict) -> None:
     Report Missed Violation submission, it's filled in immediately since
     a mod reporting a miss IS the ground-truth label, there's no separate
     "was this right?" step for that case)."""
-    if not MOD_FEEDBACK_ENABLED:
-        return
     redis_client = await _get_redis()
     if redis_client is None:
         return
     data.setdefault("outcome", None)
     data.setdefault("created_at", time.time())
+    if data.get("guild_id") is not None and data.get("author_id") is not None:
+        try:
+            await rowdy.record_case(
+                redis_client, data["guild_id"], data["author_id"], data.get("action", ""),
+                data.get("confidence") or 0, data.get("category") or "", data["created_at"],
+            )
+        except (RedisError, OSError) as exc:
+            _warn_redis_unavailable(exc)
+    if not MOD_FEEDBACK_ENABLED:
+        return
     try:
         await redis_client.set(
             f"moderation:decision:{decision_id}", json.dumps(data), ex=DECISION_RETENTION_SECONDS,
