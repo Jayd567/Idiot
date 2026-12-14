@@ -27,6 +27,9 @@ class DeadRedis:
     async def ping(self):
         raise ConnectionError("down")
 
+    async def lrange(self, key, start, stop):
+        raise ConnectionError("down")
+
     async def get(self, key):
         raise ConnectionError("down")
 

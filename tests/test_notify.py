@@ -101,6 +101,19 @@ class NotifyTest(unittest.IsolatedAsyncioTestCase):
         await self.settle()
         self.assertEqual(len(await notify.recent(self.redis)), 2)
 
+    async def test_network_trouble_during_a_dm_keeps_it_running(self):
+        self.client.owner.send.side_effect = OSError("connection reset")
+        with self.assertLogs("claude-bot", "WARNING"):
+            notify.send("raid", "raid")
+            await self.settle()
+        self.client.owner.send.side_effect = asyncio.TimeoutError()
+        notify.send("quarantine", "quarantine")
+        await self.settle()
+        notify.send("spam_lockout", "still listening")
+        await self.settle()
+        self.assertFalse(self.runner.done())
+        self.assertEqual((await notify.recent(self.redis))[0]["text"], "still listening")
+
     async def test_redis_down_still_dms(self):
         self.redis.lpush = AsyncMock(side_effect=ConnectionError("down"))
         notify.send("raid", "raid")

@@ -61,9 +61,11 @@ window.Notifications = (() => {
       try {
         const data = await get("/api/notifications");
         showItems("bell-items", "bell-empty", data.items.slice(0, IN_MENU));
+        $("bell-empty").textContent = data.redis_offline ? "Redis is offline, so notifications can't be shown." : "Nothing yet.";
         if (data.items.some((item) => item.unread)) await markRead();
       } catch {
         $("bell-items").replaceChildren();
+        $("bell-empty").textContent = "Can't reach the bot.";
         $("bell-empty").hidden = false;
       }
     });
