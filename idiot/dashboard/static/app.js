@@ -2,7 +2,7 @@
 
 const REFRESH_MS = 5000;
 const GUILD_STORAGE_KEY = "idiot.guild";
-const VIEWS = ["overview", "spending"];
+const VIEWS = ["overview", "spending", "features", "voice"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -172,13 +172,24 @@ function showProblems(problems) {
   $("no-problems").hidden = problems.length > 0;
 }
 
+function guildQuery() {
+  return guildId ? `?guild=${encodeURIComponent(guildId)}` : "";
+}
+
 async function refreshOverview() {
-  const query = guildId ? `?guild=${encodeURIComponent(guildId)}` : "";
-  const [status, spending] = await Promise.allSettled([getJSON(`/api/status${query}`), getJSON("/api/spending")]);
+  const [status, spending, guildSettings] = await Promise.allSettled([
+    getJSON(`/api/status${guildQuery()}`),
+    getJSON("/api/spending"),
+    guildId ? getJSON(`/api/guild-settings${guildQuery()}`) : Promise.reject(new Error("no server")),
+  ]);
   if (spending.status === "fulfilled") {
     $("overview-spend").textContent = formatMoney(spending.value.today);
     $("overview-spend-note").hidden = !spending.value.redis_offline;
     $("overview-lockouts").textContent = spending.value.lockouts.length;
+  }
+  if (guildSettings.status === "fulfilled") {
+    const off = GuildSettings.turnedOff(guildSettings.value.settings);
+    $("overview-off").textContent = off.length ? off.join(", ") : "Nothing";
   }
   // Status is what says whether the bot is reachable at all.
   if (status.status === "rejected") throw status.reason;
@@ -189,6 +200,18 @@ async function refreshSpending() {
   Spending.show(await getJSON("/api/spending"));
 }
 
+async function refreshGuildSettings() {
+  if (!guildId) return;
+  GuildSettings.show(await getJSON(`/api/guild-settings${guildQuery()}`), guildId);
+}
+
+const REFRESHERS = {
+  overview: refreshOverview,
+  spending: refreshSpending,
+  features: refreshGuildSettings,
+  voice: refreshGuildSettings,
+};
+
 // Polling
 
 let timer = null;
@@ -196,7 +219,7 @@ let timer = null;
 async function refresh() {
   clearTimeout(timer);
   try {
-    await (currentView() === "spending" ? refreshSpending() : refreshOverview());
+    await REFRESHERS[currentView()]();
     $("offline-bar").hidden = true;
   } catch (err) {
     if (err instanceof LoggedOut) return;
@@ -210,6 +233,7 @@ async function main() {
   await document.fonts.ready;
   setUpUserMenu();
   Spending.init(postJSON);
+  GuildSettings.init(postJSON);
   window.addEventListener("hashchange", showView);
   try {
     await loadMe();
