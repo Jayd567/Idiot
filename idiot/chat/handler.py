@@ -6,7 +6,7 @@ import time
 
 import discord
 
-from idiot import rowdy, settings
+from idiot import notify, rowdy, settings
 from idiot.chat.budget import check_spam, mention_bucket, spam_lockout_minutes_left
 from idiot.chat.context import build_context, get_profile_context, strip_mentions
 from idiot.chat.links import fetch_link_summary
@@ -61,6 +61,10 @@ async def on_message(message: discord.Message):
             if just_locked:
                 if message.guild:
                     rowdy.record_soon(rowdy.record_lockout(rowdy.client(), message.guild.id, message.author.id, time.time()))
+                    notify.send(
+                        "spam_lockout",
+                        f"{message.author.display_name} was locked out for spamming @Idiot in {message.guild.name}",
+                    )
                 minutes_left = spam_lockout_minutes_left(message.author.id)
                 try:
                     await message.reply(
@@ -75,6 +79,11 @@ async def on_message(message: discord.Message):
         if bucket[1] >= settings.get("mention_hourly_budget_usd"):
             if not bucket[2]:
                 bucket[2] = True
+                if message.guild:
+                    notify.send(
+                        "over_budget",
+                        f"{message.author.display_name} used up their hourly budget in {message.guild.name}",
+                    )
                 minutes_left = max(1, int((3600 - time.time() % 3600) // 60))
                 try:
                     await message.reply(

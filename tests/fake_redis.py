@@ -89,6 +89,14 @@ class FakeRedis:
     async def zadd(self, key, mapping):
         self.data.setdefault(key, {}).update(mapping)
 
+    async def zremrangebyscore(self, key, low, high):
+        scores = self.data.get(key, {})
+        for member in [m for m, score in scores.items() if low <= score <= high]:
+            del scores[member]
+
+    async def zrangebyscore(self, key, low, high):
+        return [m for m, score in sorted(self.data.get(key, {}).items(), key=lambda item: item[1]) if low <= score <= high]
+
     async def zrem(self, key, member):
         self.data.get(key, {}).pop(member, None)
 

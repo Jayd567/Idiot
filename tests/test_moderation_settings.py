@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from idiot import rowdy, settings
+from idiot import notify, rowdy, settings
 from idiot.moderation import engine
 from tests.fake_redis import FakeRedis
 
@@ -105,6 +105,41 @@ class ModerationSettingsTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(engine, "MOD_FEEDBACK_ENABLED", False):
             ranked = await self.ranked_after_saving("flag")
         self.assertEqual(ranked[0]["user_id"], 9)
+
+    async def test_raid_alert_notifies(self):
+        client = SimpleNamespace(get_guild=lambda guild_id: SimpleNamespace(name="The Idiot Zone"))
+        with patch.object(engine, "_get_redis", AsyncMock(return_value=FakeRedis())), \
+                patch.object(engine, "_post_to_log_channel", AsyncMock()), \
+                patch.object(engine, "_last_global_raid_alert_at", 0.0), \
+                patch.object(notify, "send") as send:
+            for channel_id in (11, 12, 13):
+                await engine._maybe_alert_global_raid(client, 3, channel_id)
+        send.assert_called_once_with(
+            "raid", f"Possible raid in The Idiot Zone: raid signals in 3 channels in the last {int(engine.GLOBAL_RAID_ALERT_WINDOW_SECONDS)}s",
+        )
+
+    async def test_quarantine_notifies(self):
+        class Result:
+            action, confidence, category, reasoning = "quarantine", 97.4, "threat", "direct threat"
+            raid_bonus = 0
+            escalating = consensus_ran = high_disagreement = False
+
+            def __getattr__(self, name):
+                return 0
+
+        message = make_message(3, "i know where you live")
+        message.guild.name = "The Idiot Zone"
+        message.author.mention = "@sam"
+        message.channel.mention = "#general"
+        message.delete = AsyncMock()
+        with patch.object(engine, "evaluate_message", AsyncMock(return_value=Result())), \
+                patch.object(engine, "_get_redis", AsyncMock(return_value=FakeRedis())), \
+                patch.object(engine, "_quarantine_member", AsyncMock(return_value=(True, "Roles removed."))), \
+                patch.object(engine, "_post_to_log_channel", AsyncMock()), \
+                patch.object(rowdy, "client", return_value=FakeRedis()), \
+                patch.object(notify, "send") as send:
+            await engine.handle_message(SimpleNamespace(), message)
+        send.assert_called_once_with("quarantine", "sam was quarantined in The Idiot Zone (threat, 97%)")
 
     async def test_recent_decisions_without_redis_is_empty(self):
         with patch.object(engine, "_get_redis", AsyncMock(return_value=None)):

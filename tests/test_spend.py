@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest import mock
 
-from idiot import claude, config, spend
+from idiot import claude, config, notify, settings, spend
 from tests.fake_redis import FakeRedis
 from tests.test_dashboard_status import DeadRedis
 
@@ -82,6 +82,41 @@ class SlowRedis(FakeRedis):
     async def hgetall(self, key):
         await asyncio.sleep(0.05)
         return await super().hgetall(key)
+
+
+class DailyLimitTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        spend._pending.clear()
+        self.addCleanup(spend._pending.clear)
+        patch = mock.patch.dict(settings._values, {"notify_daily_spend_usd": 5.0})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    async def test_daily_spend_once_per_day(self):
+        redis = FakeRedis()
+        now = time.time()
+        spend.record("mention", 6.0, now=now)
+        with mock.patch.object(notify, "send") as send:
+            await spend.check_daily_limit(redis, now)
+            await spend.check_daily_limit(redis, now)
+            # A restart forgets everything in memory, but not what's in Redis.
+            spend._pending.clear()
+            await spend.flush(redis)
+            await spend.check_daily_limit(redis, now)
+        send.assert_called_once_with("daily_spend", "Claude spend today is $6.00, over the $5.00 limit")
+
+    async def test_under_the_limit_is_quiet(self):
+        spend.record("mention", 4.99, now=time.time())
+        with mock.patch.object(notify, "send") as send:
+            await spend.check_daily_limit(FakeRedis(), time.time())
+        send.assert_not_called()
+
+    async def test_daily_spend_off_at_zero(self):
+        settings._values["notify_daily_spend_usd"] = 0.0
+        spend.record("mention", 6.0, now=time.time())
+        with mock.patch.object(notify, "send") as send:
+            await spend.check_daily_limit(FakeRedis(), time.time())
+        send.assert_not_called()
 
 
 class TotalsSpeedTest(unittest.IsolatedAsyncioTestCase):

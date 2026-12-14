@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 import discord
 
-from idiot import ROOT, rowdy, settings
+from idiot import ROOT, notify, rowdy, settings
 # The on/off switches and thresholds are per server (idiot/settings.py); these
 # are their defaults. config.py parses them from .env.
 from idiot.config import (
@@ -1922,6 +1922,12 @@ async def _maybe_alert_global_raid(client: discord.Client, guild_id: int, channe
         f"locked down automatically. Consider running `/lockdown lock` if this looks like a "
         f"real raid.\nChannels involved: {channel_mentions}",
     )
+    guild = client.get_guild(guild_id)
+    notify.send(
+        "raid",
+        f"Possible raid in {guild.name if guild else 'a server'}: raid signals in "
+        f"{len(distinct_channels)} channels in the last {int(GLOBAL_RAID_ALERT_WINDOW_SECONDS)}s",
+    )
 
 
 async def _maybe_alert_behavioral_escalation(
@@ -3027,6 +3033,11 @@ async def handle_message(client: discord.Client, message: discord.Message) -> No
                     f"> {message.content[:500]}\n"
                     f"{quarantine_msg}" + ("" if ok else " Message was still deleted regardless."),
                     view=view,
+                )
+                notify.send(
+                    "quarantine",
+                    f"{message.author.display_name} was quarantined in {message.guild.name} "
+                    f"({result.category}, {result.confidence:.0f}%)",
                 )
             elif result.action in ("quarantine", "delete"):
                 try:
