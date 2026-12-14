@@ -342,7 +342,8 @@ async def simon_cmd(interaction: discord.Interaction):
 # --- /wordle ---------------------------------------------------------------
 
 @app_commands.command(name="wordle", description="Guess the 5-letter word in 6 tries for coins")
-async def wordle_cmd(interaction: discord.Interaction):
+@app_commands.describe(coloredbg="Do you want the text to have colored backgrounds? [HIGHLY EXPERIMENTAL, MIGHT LOOK BAD]")
+async def wordle_cmd(interaction: discord.Interaction, coloredbg: bool):
     if interaction.guild is None:
         await interaction.response.send_message("This only works in a server.")
         return
@@ -368,6 +369,7 @@ async def wordle_cmd(interaction: discord.Interaction):
         redis_client=redis_client,
         guild_id=interaction.guild.id,
         secret=secret,
+        coloredbg=coloredbg,
         on_finish=lambda: _release(interaction.user.id),
     )
     message = await interaction.followup.send(embed=view.embed(), view=view)
