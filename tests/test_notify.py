@@ -85,6 +85,13 @@ class NotifyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.args[0] for c in self.client.owner.send.await_args_list], ["raid 0", "q"])
         self.assertEqual(len(await notify.recent(self.redis)), 4)
 
+    async def test_every_spend_cap_is_dmed(self):
+        # Already sent at most once per server per day and once per week.
+        notify.send("spend_cap", "daily cap in Main")
+        notify.send("spend_cap", "weekly cap")
+        await self.settle()
+        self.assertEqual([c.args[0] for c in self.client.owner.send.await_args_list], ["daily cap in Main", "weekly cap"])
+
     async def test_no_owner_no_dm(self):
         with mock.patch.object(config, "OWNER_ID", None):
             notify.send("raid", "raid")
