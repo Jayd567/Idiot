@@ -58,6 +58,8 @@ Features, Voice and Moderation settings are per server, picked at the top of the
 
 The Rowdiness page ranks members by how often, and how surely, moderation acted on them in the last 30 days, with spam lockouts alongside. It starts empty and fills from the moment this version runs. The Logs page shows the end of `logs/bot.log` and `idiot-voice/logs/idiot-voice.log`.
 
+The bell at the top lists spam lockouts, spent budgets, daily spend over a limit, raid alerts, quarantines and errors in the log. On the Notifications page you can also have Idiot DM you about any of them. For the DMs to arrive, your Discord privacy settings must allow DMs from members of a server you share with him.
+
 ## Commands
 
 | Category | Commands |
