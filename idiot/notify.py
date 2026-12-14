@@ -32,6 +32,8 @@ KEY = "dashboard:notifications"
 READ_KEY = "dashboard:notifications:read_at"
 KEPT = 200
 DM_GAP_SECONDS = 60
+# Sent at most once per server per day and once per week already.
+NO_DM_GAP = {"spend_cap"}
 ERROR_GAP_SECONDS = 300
 WARN_EVERY_SECONDS = 300
 
@@ -98,7 +100,7 @@ async def run(client, redis) -> None:
             kind = item["kind"]
             if config.OWNER_ID is None or not settings.get(f"notify_dm_{kind}"):
                 continue
-            if time.monotonic() - last_dm.get(kind, float("-inf")) < DM_GAP_SECONDS:
+            if kind not in NO_DM_GAP and time.monotonic() - last_dm.get(kind, float("-inf")) < DM_GAP_SECONDS:
                 continue
             last_dm[kind] = time.monotonic()
             try:
