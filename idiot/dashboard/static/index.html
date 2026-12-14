@@ -10,6 +10,7 @@
   <script src="/static/format.js" defer></script>
   <script src="/static/spending.js" defer></script>
   <script src="/static/switches.js" defer></script>
+  <script src="/static/moderation.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -58,6 +59,10 @@
       <a href="#voice" class="nav-item" data-view="voice">
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#mic"/></svg>
         Voice
+      </a>
+      <a href="#moderation" class="nav-item" data-view="moderation">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>
+        Moderation
       </a>
     </nav>
 
@@ -349,6 +354,110 @@
               <span class="detail form-status" role="status"></span>
             </p>
           </form>
+        </section>
+      </section>
+
+      <section id="view-moderation" class="view" hidden>
+        <h1>Moderation</h1>
+        <p class="detail page-note">For the server picked at the top, except the mod-log channel.</p>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Switches</h2>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Moderation</span><span class="detail">Checks every message and flags or deletes</span></span>
+                <input type="checkbox" role="switch" data-setting="moderation_enabled">
+              </label>
+              <span class="field-error" data-for="moderation_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Quarantine</span><span class="detail">Takes away a member's roles on the worst messages</span></span>
+                <input type="checkbox" role="switch" data-setting="quarantine_enabled">
+              </label>
+              <span class="field-error" data-for="quarantine_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Images</span><span class="detail">Checks pictures and GIFs too (flags only)</span></span>
+                <input type="checkbox" role="switch" data-setting="image_moderation_enabled">
+              </label>
+              <span class="field-error" data-for="image_moderation_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Raid detection</span><span class="detail">Scores higher when several accounts post the same thing</span></span>
+                <input type="checkbox" role="switch" data-setting="raid_detection_enabled">
+              </label>
+              <span class="field-error" data-for="raid_detection_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Shadow mode</span><span class="detail">Posts what test settings would have done, without acting</span></span>
+                <input type="checkbox" role="switch" data-setting="shadow_mode_enabled">
+              </label>
+              <span class="field-error" data-for="shadow_mode_enabled"></span>
+            </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <h2>Thresholds</h2>
+            <form class="limits guild-form" novalidate>
+              <p class="detail">How sure the model has to be before each action.</p>
+            <label class="field">
+              <span>Flag at (%)</span>
+              <input name="mod_flag_threshold" type="number" min="0" max="100" step="1">
+              <span class="field-error" data-for="mod_flag_threshold"></span>
+            </label>
+            <label class="field">
+              <span>Delete at (%)</span>
+              <input name="mod_delete_threshold" type="number" min="0" max="100" step="1">
+              <span class="field-error" data-for="mod_delete_threshold"></span>
+            </label>
+            <label class="field">
+              <span>Quarantine at (%)</span>
+              <input name="quarantine_threshold" type="number" min="0" max="100" step="1">
+              <span class="field-error" data-for="quarantine_threshold"></span>
+            </label>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
+          </section>
+        </div>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Mod-log channel (all servers)</h2>
+            <div class="limits">
+              <label class="field">
+                <span>Where flags and deletions are posted</span>
+                <select id="log-channel"></select>
+                <span id="log-channel-error" class="field-error"></span>
+              </label>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Lockdown</h2>
+            <p id="lockdown-state">-</p>
+            <p class="detail">Stops @everyone sending messages in every text channel.</p>
+            <p class="form-actions">
+              <button id="lock" type="button" class="button">Lock server</button>
+              <button id="unlock" type="button" class="button">Unlock</button>
+              <span id="lockdown-status" class="detail" role="status"></span>
+            </p>
+          </section>
+        </div>
+
+        <section class="card">
+          <h2>Recent cases</h2>
+          <ul id="cases" class="cases"></ul>
+          <p id="cases-empty" class="detail" hidden>No cases yet. Flagged and deleted messages show up here.</p>
         </section>
       </section>
     </main>

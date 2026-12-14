@@ -15,22 +15,20 @@ window.GuildSettings = (() => {
     return post("/api/guild-settings", { guild: currentGuild, values });
   }
 
-  function errorFor(name) {
-    return document.querySelector(`.field-error[data-for="${name}"]`);
-  }
-
   // Switches
 
   async function onSwitch(event) {
     const input = event.target;
     const name = input.dataset.setting;
+    // The same switch can be on two pages (Moderation is on Features too), so use this one's row.
+    const error = input.closest("li").querySelector(".field-error");
     saving.add(name);
-    errorFor(name).textContent = "";
+    error.textContent = "";
     const { ok, data } = await save({ [name]: input.checked });
     saving.delete(name);
     if (!ok) {
       input.checked = !input.checked;
-      errorFor(name).textContent = data.error || (data.errors && data.errors[name]) || "Couldn't save";
+      error.textContent = data.error || (data.errors && data.errors[name]) || "Couldn't save";
     }
   }
 
