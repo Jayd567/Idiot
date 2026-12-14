@@ -2,12 +2,13 @@
 
 const REFRESH_MS = 5000;
 const GUILD_STORAGE_KEY = "idiot.guild";
-const VIEWS = ["overview", "spending", "features", "voice", "moderation", "rowdiness", "logs", "notifications"];
+const VIEWS = ["overview", "servers", "spending", "features", "voice", "moderation", "rowdiness", "logs", "notifications"];
 
 const $ = (id) => document.getElementById(id);
 
 let csrf = "";
 let guildId = null;
+let guilds = [];
 
 class LoggedOut extends Error {}
 
@@ -55,25 +56,33 @@ function setState(name, kind, text) {
 
 // Top bar
 
-function showGuilds(guilds) {
+// Called again when Idiot joins or leaves a server, so it keeps the current pick if it can.
+function showGuilds(list) {
+  guilds = list;
   const select = $("guild-select");
   select.replaceChildren(...guilds.map((g) => new Option(g.name, g.id)));
+  select.disabled = !guilds.length;
   if (!guilds.length) {
     select.append(new Option("No servers", ""));
-    select.disabled = true;
+    guildId = null;
+    setImage($("guild-icon"), null);
     return;
   }
 
-  const saved = localStorage.getItem(GUILD_STORAGE_KEY);
-  guildId = guilds.some((g) => g.id === saved) ? saved : guilds[0].id;
-  select.value = guildId;
+  const wanted = guildId ?? localStorage.getItem(GUILD_STORAGE_KEY);
+  pickGuild(guilds.some((g) => g.id === wanted) ? wanted : guilds[0].id);
+}
 
-  const showIcon = () => setImage($("guild-icon"), guilds.find((g) => g.id === guildId).icon_url);
-  showIcon();
-  select.addEventListener("change", () => {
-    guildId = select.value;
-    localStorage.setItem(GUILD_STORAGE_KEY, guildId);
-    showIcon();
+function pickGuild(id) {
+  guildId = id;
+  $("guild-select").value = id;
+  localStorage.setItem(GUILD_STORAGE_KEY, id);
+  setImage($("guild-icon"), guilds.find((g) => g.id === id)?.icon_url);
+}
+
+function setUpPicker() {
+  $("guild-select").addEventListener("change", (event) => {
+    pickGuild(event.target.value);
     refresh();
   });
 }
@@ -209,6 +218,15 @@ async function refreshOverview() {
   showStatus(status.value);
 }
 
+async function refreshServers() {
+  const data = await getJSON("/api/servers");
+  if (data.servers.map((s) => s.id).join() !== guilds.map((g) => g.id).join()) {
+    // Idiot joined or left a server since the picker was filled.
+    showGuilds((await getJSON("/api/me")).guilds);
+  }
+  Servers.show(data);
+}
+
 async function refreshSpending() {
   Spending.show(await getJSON("/api/spending"));
 }
@@ -245,6 +263,7 @@ async function refreshNotifications() {
 
 const REFRESHERS = {
   overview: refreshOverview,
+  servers: refreshServers,
   spending: refreshSpending,
   features: refreshGuildSettings,
   voice: refreshGuildSettings,
@@ -277,6 +296,11 @@ async function main() {
   // Charts measure their labels once, so wait for Inter or they size for the fallback font.
   await document.fonts.ready;
   setUpUserMenu();
+  setUpPicker();
+  Servers.init((id) => {
+    pickGuild(id);
+    location.hash = "#features";
+  });
   Spending.init(postJSON);
   GuildSettings.init(postJSON);
   Moderation.init(postJSON);

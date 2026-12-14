@@ -419,6 +419,58 @@ summary:hover {
   white-space: nowrap;
 }
 
+.server-rows {
+  margin-top: 12px;
+}
+
+.server-rows li {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+
+.server-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--page);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.server-text {
+  display: grid;
+  min-width: 0;
+}
+
+.server-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-name {
+  font-weight: 500;
+}
+
+.server-meta {
+  color: var(--muted);
+}
+
+.add-server {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.button-primary {
+  color: #0b1a2b;
+  text-decoration: none;
+}
+
 .meter {
   height: 6px;
   background: var(--page);
