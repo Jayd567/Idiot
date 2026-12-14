@@ -14,6 +14,14 @@ class FakeRedis:
     async def ping(self):
         return True
 
+    async def hincrby(self, key, field, amount):
+        fields = self.data.setdefault(key, {})
+        fields[field] = int(fields.get(field, 0)) + amount
+
+    async def hdel(self, key, *fields):
+        for field in fields:
+            self.data.get(key, {}).pop(field, None)
+
     async def hincrbyfloat(self, key, field, amount):
         fields = self.data.setdefault(key, {})
         fields[field] = float(fields.get(field, 0)) + amount
