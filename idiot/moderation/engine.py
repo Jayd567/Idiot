@@ -1308,6 +1308,8 @@ async def _save_decision(decision_id: str, data: dict) -> None:
             rowdy.client(), data["guild_id"], data["author_id"], data.get("action", ""),
             data.get("confidence") or 0, data.get("category") or "", data["created_at"],
         ))
+        if data.get("author_name"):
+            rowdy.record_soon(rowdy.remember_name(rowdy.client(), data["guild_id"], data["author_id"], data["author_name"]))
     if not MOD_FEEDBACK_ENABLED:
         return
     try:

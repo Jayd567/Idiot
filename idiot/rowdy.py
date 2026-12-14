@@ -42,6 +42,10 @@ def day_key(guild_id: int, day: str) -> str:
     return f"dashboard:rowdy:{guild_id}:{day}"
 
 
+def names_key(guild_id: int) -> str:
+    return f"dashboard:rowdy-names:{guild_id}"
+
+
 def _today_key(guild_id: int, now: float) -> str:
     return day_key(guild_id, datetime.date.fromtimestamp(now).isoformat())
 
@@ -67,6 +71,18 @@ async def record_lockout(redis, guild_id: int, user_id: int, now: float) -> None
     key = _today_key(guild_id, now)
     await redis.hincrby(key, f"u:{user_id}:lockout", 1)
     await redis.expire(key, KEEP_SECONDS)
+
+
+async def remember_name(redis, guild_id: int, user_id: int, name: str) -> None:
+    """The bot doesn't get the member list, so the dashboard can't look most names up later."""
+    key = names_key(guild_id)
+    await redis.hset(key, mapping={str(user_id): name})
+    await redis.expire(key, KEEP_SECONDS)
+
+
+async def names(redis, guild_id: int) -> dict[int, str]:
+    raw = await redis.hgetall(names_key(guild_id))
+    return {int(_decode(user)): _decode(name) for user, name in raw.items()}
 
 
 def record_soon(coro) -> None:

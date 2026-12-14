@@ -74,9 +74,11 @@ class ModerationSettingsTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(engine, "_get_redis", AsyncMock(return_value=redis)), \
                 patch.object(rowdy, "client", return_value=redis):
             await engine._save_decision("abc123abc123", {
-                "guild_id": 3, "author_id": 9, "action": action, "confidence": 80, "category": "spam",
+                "guild_id": 3, "author_id": 9, "author_name": "sam", "action": action, "confidence": 80,
+                "category": "spam",
             })
             await asyncio.gather(*rowdy._pending)
+        self.names = await rowdy.names(redis, 3)
         return rowdy.ranking(await rowdy.read_days(redis, 3, time.time()))
 
     async def test_rowdiness_write_does_not_hold_up_the_decision(self):
@@ -97,6 +99,7 @@ class ModerationSettingsTest(unittest.IsolatedAsyncioTestCase):
     async def test_saved_decision_counts_toward_rowdiness(self):
         ranked = await self.ranked_after_saving("delete")
         self.assertEqual((ranked[0]["user_id"], ranked[0]["delete"]), (9, 1))
+        self.assertEqual(self.names, {9: "sam"})
 
     async def test_missed_report_not_counted(self):
         self.assertEqual(await self.ranked_after_saving("missed"), [])

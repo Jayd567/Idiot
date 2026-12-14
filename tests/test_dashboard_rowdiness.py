@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 from unittest.mock import AsyncMock
 
+import discord
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
@@ -34,7 +35,11 @@ class RowdinessApiTest(AioHTTPTestCase):
         client = FakeClient()
         client.get_guild = lambda guild_id: self.guild if guild_id == GUILD else None
         client.get_channel = lambda channel_id: None
-        client.get_user = {2: types.SimpleNamespace(name="riley")}.get
+        # Without the members intent the caches are nearly empty, as on the real bot.
+        client.get_user = lambda user_id: None
+        self.fetch_user = AsyncMock(side_effect=self.fake_fetch_user)
+        client.fetch_user = self.fetch_user
+        rowdiness._fetched_names.clear()
         self.redis = FakeRedis()
         self.reset_history = AsyncMock(return_value=True)
         for patch in (
@@ -53,6 +58,12 @@ class RowdinessApiTest(AioHTTPTestCase):
         app.add_routes(rowdiness.routes)
         return app
 
+    @staticmethod
+    async def fake_fetch_user(user_id):
+        if user_id == 4:
+            return types.SimpleNamespace(name="jules")
+        raise discord.NotFound(mock.Mock(status=404), "Unknown User")
+
     async def asyncSetUp(self):
         await super().asyncSetUp()
         session = sessions.new_session(7, "jay", None, (GUILD,), now=time.time())
@@ -62,6 +73,7 @@ class RowdinessApiTest(AioHTTPTestCase):
         await rowdy.record_case(self.redis, GUILD, 1, "flag", 40, "spam", now)
         await rowdy.record_case(self.redis, GUILD, 2, "delete", 80.4, "hate", now)
         await rowdy.record_case(self.redis, GUILD, 3, "quarantine", 90, "threat", now - 2 * 86400)
+        await rowdy.remember_name(self.redis, GUILD, 2, "riley")
 
     async def get(self, path):
         resp = await self.client.get(path)
@@ -90,6 +102,13 @@ class RowdinessApiTest(AioHTTPTestCase):
             [("3", "Unknown user", 270), ("2", "riley", 161), ("1", "amogh", 40)],
         )
         self.assertEqual(body["users"][0]["quarantine"], 1)
+
+    async def test_name_fetched_once_when_not_saved(self):
+        await rowdy.record_case(self.redis, GUILD, 4, "flag", 10, "spam", time.time())
+        for _ in range(2):
+            _, body = await self.get(f"/api/rowdiness?guild={GUILD}")
+        self.assertEqual(body["users"][-1]["name"], "jules")
+        self.assertEqual(sorted(call.args[0] for call in self.fetch_user.await_args_list), [3, 4])
 
     async def test_unknown_user_named_and_resettable(self):
         self.assertEqual(await self.reset("3"), 200)
