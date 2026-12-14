@@ -8,7 +8,8 @@ from aiohttp import web
 
 from idiot import ROOT
 from idiot.dashboard import (
-    api, auth, config, guild_settings, logs, moderation, notifications, owner_guilds, rowdiness, sessions, spending,
+    api, auth, config, guild_settings, logs, moderation, notifications, owner_guilds, rowdiness, servers, sessions,
+    spending,
 )
 from idiot.dashboard.oauth import DiscordOAuth
 from idiot.redis_client import quick_redis
@@ -63,6 +64,7 @@ def build_app(client, redis, oauth: DiscordOAuth, secret: bytes, started_at: flo
     app.add_routes(logs.routes)
     app.add_routes(rowdiness.routes)
     app.add_routes(notifications.routes)
+    app.add_routes(servers.routes)
     app.router.add_get("/", _index)
     app.router.add_get("/favicon.ico", _no_favicon)
     app.router.add_static("/static/", STATIC_DIR)
