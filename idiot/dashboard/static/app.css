@@ -237,7 +237,7 @@ textarea {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px;
 }
 
@@ -529,4 +529,98 @@ summary:hover {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* Per-server settings */
+
+.page-note {
+  margin-top: -8px;
+}
+
+.switches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.switches li {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.switches li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+
+.switch-row > span {
+  display: grid;
+}
+
+input[role="switch"] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+input[role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  background: var(--muted);
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+input[role="switch"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[role="switch"]:checked::before {
+  background: #0b1a2b;
+  transform: translateX(16px);
+}
+
+input[role="switch"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.switches + .limits {
+  margin-top: 20px;
+}
+
+.limits select {
+  width: 260px;
+  padding: 6px 8px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.call-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }

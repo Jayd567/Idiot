@@ -9,6 +9,7 @@
   <script src="/static/vendor/chart.umd.min.js" defer></script>
   <script src="/static/format.js" defer></script>
   <script src="/static/spending.js" defer></script>
+  <script src="/static/switches.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -50,6 +51,14 @@
         <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#wallet"/></svg>
         Spending
       </a>
+      <a href="#features" class="nav-item" data-view="features">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#toggle-right"/></svg>
+        Features
+      </a>
+      <a href="#voice" class="nav-item" data-view="voice">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#mic"/></svg>
+        Voice
+      </a>
     </nav>
 
     <main class="main">
@@ -85,6 +94,11 @@
           <article class="card">
             <h2>Spam lockouts</h2>
             <p id="overview-lockouts" class="stat-value">-</p>
+          </article>
+
+          <article class="card">
+            <h2>Turned off here</h2>
+            <p id="overview-off">-</p>
           </article>
         </div>
 
@@ -182,6 +196,157 @@
             <p class="form-actions">
               <button type="submit" class="button button-primary">Save</button>
               <span id="limits-status" class="detail" role="status"></span>
+            </p>
+          </form>
+        </section>
+      </section>
+
+      <section id="view-features" class="view" hidden>
+        <h1>Features</h1>
+        <p class="detail page-note">For the server picked at the top. Changes apply straight away.</p>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Bot</h2>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Chat replies</span><span class="detail">Answers when someone @mentions him</span></span>
+                <input type="checkbox" role="switch" data-setting="chat_enabled">
+              </label>
+              <span class="field-error" data-for="chat_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Random reactions</span><span class="detail">Now and then drops an emoji on a message</span></span>
+                <input type="checkbox" role="switch" data-setting="reactions_enabled">
+              </label>
+              <span class="field-error" data-for="reactions_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Voice</span><span class="detail">/joincall works, and he stays in calls</span></span>
+                <input type="checkbox" role="switch" data-setting="voice_enabled">
+              </label>
+              <span class="field-error" data-for="voice_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Moderation</span><span class="detail">Checks every message and flags or deletes</span></span>
+                <input type="checkbox" role="switch" data-setting="moderation_enabled">
+              </label>
+              <span class="field-error" data-for="moderation_enabled"></span>
+            </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <h2>Commands</h2>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Economy</span><span class="detail">/balance, /work, /shop, /bank, the market</span></span>
+                <input type="checkbox" role="switch" data-setting="group_economy">
+              </label>
+              <span class="field-error" data-for="group_economy"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Games</span><span class="detail">/wordle, /minesweeper, /trivia and the rest</span></span>
+                <input type="checkbox" role="switch" data-setting="group_games">
+              </label>
+              <span class="field-error" data-for="group_games"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Gambling</span><span class="detail">/slots, /blackjack, /roulette and the rest</span></span>
+                <input type="checkbox" role="switch" data-setting="group_gambling">
+              </label>
+              <span class="field-error" data-for="group_gambling"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Crypto</span><span class="detail">/crypto</span></span>
+                <input type="checkbox" role="switch" data-setting="group_crypto">
+              </label>
+              <span class="field-error" data-for="group_crypto"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Meme stocks</span><span class="detail">/meme</span></span>
+                <input type="checkbox" role="switch" data-setting="group_meme">
+              </label>
+              <span class="field-error" data-for="group_meme"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Restaurant</span><span class="detail">/restaurant</span></span>
+                <input type="checkbox" role="switch" data-setting="group_restaurant">
+              </label>
+              <span class="field-error" data-for="group_restaurant"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Pets</span><span class="detail">/pet</span></span>
+                <input type="checkbox" role="switch" data-setting="group_pets">
+              </label>
+              <span class="field-error" data-for="group_pets"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Activities</span><span class="detail">/hunt, /dig, /farm</span></span>
+                <input type="checkbox" role="switch" data-setting="group_activities">
+              </label>
+              <span class="field-error" data-for="group_activities"></span>
+            </li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-voice" class="view" hidden>
+        <h1>Voice</h1>
+        <p class="detail page-note">For the server picked at the top.</p>
+
+        <section class="card">
+          <h2>Call</h2>
+          <div class="call-row">
+            <p id="voice-call">Not in a call</p>
+            <button id="voice-leave" type="button" class="button" hidden>Leave call</button>
+          </div>
+          <span id="voice-leave-error" class="field-error"></span>
+        </section>
+
+        <section class="card">
+          <h2>Behaviour</h2>
+          <ul class="switches">
+          <li>
+            <label class="switch-row">
+              <span><span class="switch-label">Talks in calls</span><span class="detail">Answers &ldquo;hey Idiot&rdquo; and comments on his own</span></span>
+              <input type="checkbox" role="switch" data-setting="voice_replies_enabled">
+            </label>
+            <span class="field-error" data-for="voice_replies_enabled"></span>
+          </li>
+          </ul>
+          <form class="limits guild-form" novalidate>
+            <label class="field">
+              <span>Chance he comments when someone joins or leaves (%)</span>
+              <input name="voice_event_comment_chance" type="number" min="0" max="100" step="1" data-scale="100">
+              <span class="field-error" data-for="voice_event_comment_chance"></span>
+            </label>
+            <label class="field">
+              <span>Chance he reacts out loud to the call's text channel (%)</span>
+              <input name="text_spillover_chance" type="number" min="0" max="100" step="1" data-scale="100">
+              <span class="field-error" data-for="text_spillover_chance"></span>
+            </label>
+            <label class="field">
+              <span>Voice</span>
+              <select name="tts_voice" id="tts-voice"></select>
+              <span class="field-error" data-for="tts_voice"></span>
+            </label>
+            <p class="form-actions">
+              <button type="submit" class="button button-primary">Save</button>
+              <span class="detail form-status" role="status"></span>
             </p>
           </form>
         </section>
