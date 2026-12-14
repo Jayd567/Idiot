@@ -67,6 +67,31 @@ def _user_ids(value) -> list[int]:
     return [int(str(v).strip()) for v in value]
 
 
+def _ids(value) -> list[int]:
+    """Role or channel IDs, as a list or as text from a form."""
+    if isinstance(value, str):
+        value = value.replace(",", " ").split()
+    if not isinstance(value, list):
+        raise ValueError("must be a list of IDs")
+    if not all(not isinstance(v, bool) and str(v).strip().isdigit() for v in value):
+        raise ValueError("IDs are numbers only")
+    return sorted({int(str(v).strip()) for v in value})
+
+
+def _words(value) -> list[str]:
+    """One word or phrase per line (or comma separated)."""
+    if isinstance(value, str):
+        value = value.replace(",", "\n").splitlines()
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("must be a list of words")
+    words = sorted({v.strip().lower() for v in value if v.strip()})
+    if len(words) > 500:
+        raise ValueError("can have at most 500 words")
+    if any(len(word) > 60 for word in words):
+        raise ValueError("each word can be at most 60 characters")
+    return words
+
+
 def _switch(value) -> bool:
     if not isinstance(value, bool):
         raise ValueError("must be on or off")
@@ -134,6 +159,28 @@ GUILD_FIELDS = {
     "image_moderation_enabled": Field(config.IMAGE_MODERATION_ENABLED, _switch),
     "raid_detection_enabled": Field(config.RAID_DETECTION_ENABLED, _switch),
     "shadow_mode_enabled": Field(config.SHADOW_MODE_ENABLED, _switch),
+    # Checks that run before Gemini
+    "blocked_words": Field([], _words),
+    "safe_pass_enabled": Field(True, _switch),
+    "scam_links_enabled": Field(True, _switch),
+    "block_invites": Field(False, _switch),
+    "new_account_link_days": Field(0, _whole(0, 365)),
+    "mass_mention_limit": Field(5, _whole(0, 50)),
+    "zalgo_enabled": Field(True, _switch),
+    "trap_timeout_seconds": Field(60, _whole(0, 3600)),
+    # What Gemini gets to see
+    "context_messages": Field(4, _whole(0, 5)),
+    "check_edits": Field(True, _switch),
+    # Punishments
+    "auto_punish_enabled": Field(True, _switch),
+    "punish_rowdy_score": Field(600, _whole(0, 100000)),
+    "exempt_role_ids": Field([], _ids),
+    "exempt_channel_ids": Field([], _ids),
+    # Raids of new accounts joining at once
+    "join_raid_enabled": Field(True, _switch),
+    "join_raid_count": Field(10, _whole(3, 100)),
+    "join_raid_seconds": Field(15, _whole(5, 300)),
+    "raid_auto_ban": Field(True, _switch),
 }
 
 THRESHOLD_ORDER_ERRORS = {

@@ -100,6 +100,18 @@ async def on_tree_error(interaction: discord.Interaction, error: app_commands.Ap
     log.exception("Unhandled app command error", exc_info=error)
 
 
+@client.event
+async def on_message_edit(before: discord.Message, after: discord.Message) -> None:
+    from idiot.moderation import engine
+    engine.hook_on_edit(client, before, after)
+
+
+@client.event
+async def on_member_join(member: discord.Member) -> None:
+    from idiot.moderation import joins
+    await joins.on_member_join(client, member)
+
+
 client.event(on_message)
 client.event(on_voice_state_update)
 

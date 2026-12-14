@@ -679,6 +679,21 @@ input[role="switch"]:focus-visible {
   border-radius: 6px;
 }
 
+.limits select[multiple] {
+  width: 100%;
+  padding: 4px;
+}
+
+.card > .detail + .switches,
+.card > .detail + .limits,
+.card > .notice {
+  margin-top: 12px;
+}
+
+.card > .notice + .switches {
+  margin-top: 16px;
+}
+
 .call-row {
   display: flex;
   align-items: center;

@@ -3,20 +3,24 @@
 import re
 import time
 
+import discord
 from aiohttp import web
 from redis.exceptions import RedisError
 
-from idiot import rowdy
+from idiot import rowdy, settings
 from idiot.dashboard.api import CLIENT_KEY, REDIS_KEY, guild_from, json_body
 from idiot.dashboard.auth import SESSION_KEY
-from idiot.moderation import engine
+from idiot.moderation import engine, joinraid
 from idiot.moderation.lockdown import locked_channels, set_locked
 
 routes = web.RouteTableDef()
 
 DECISION_ID = re.compile(r"[0-9a-f]{12}")
 FEEDBACK_OUTCOMES = {"confirmed", "false_positive"}
-CASE_FIELDS = ("id", "action", "confidence", "category", "reasoning", "author_name", "content", "created_at", "outcome")
+CASE_FIELDS = (
+    "id", "case", "action", "confidence", "category", "reasoning", "author_name", "content", "created_at",
+    "outcome", "punishment", "edited",
+)
 
 
 def _channel_name(client, channel_id) -> str | None:
@@ -34,12 +38,24 @@ async def show(request: web.Request) -> web.Response:
     guild = client.get_guild(guild_from(request, request.query.get("guild")))
     log_channel_id = engine.MODERATION_LOG_CHANNEL_ID
     cases = [case_view(client, case) for case in await engine.recent_decisions(guild.id)]
+    try:
+        batches = await joinraid.batches(request.app[REDIS_KEY], guild.id)
+    except (RedisError, OSError):
+        batches = None
     return web.json_response({
         "log_channel": {
             "id": str(log_channel_id) if log_channel_id else None,
             "name": _channel_name(client, log_channel_id),
         },
         "channels": [{"id": str(c.id), "name": c.name} for c in guild.text_channels],
+        "roles": [
+            {"id": str(r.id), "name": r.name} for r in reversed(guild.roles) if not r.is_default() and not r.managed
+        ],
+        "raid": {"watching_joins": client.intents.members, "batches": batches},
+        "exempt": {
+            "role_ids": [str(i) for i in settings.guild_get(guild.id, "exempt_role_ids")],
+            "channel_ids": [str(i) for i in settings.guild_get(guild.id, "exempt_channel_ids")],
+        },
         "lockdown": {"locked": locked_channels(guild), "total": len(guild.text_channels)},
         "cases": cases,
     })
@@ -98,3 +114,40 @@ async def feedback(request: web.Request) -> web.Response:
     if not labeled:
         return web.json_response({"error": "That case has expired"}, status=404)
     return web.json_response({"ok": True})
+
+
+@routes.post("/api/moderation/raid-unban")
+async def raid_unban(request: web.Request) -> web.Response:
+    body = await json_body(request)
+    guild = request.app[CLIENT_KEY].get_guild(guild_from(request, body.get("guild")))
+    batch_id, user_ids = body.get("batch_id"), body.get("user_ids")
+    if not isinstance(batch_id, str) or not isinstance(user_ids, list) or not user_ids:
+        return web.json_response({"error": "batch_id and user_ids are needed"}, status=400)
+    if not all(isinstance(u, str) and u.isdigit() for u in user_ids):
+        return web.json_response({"error": "user IDs are numbers only"}, status=400)
+    redis = request.app[REDIS_KEY]
+    try:
+        batch = next((b for b in await joinraid.batches(redis, guild.id) if b["id"] == batch_id), None)
+    except (RedisError, OSError):
+        return web.json_response({"error": "Redis is offline"}, status=503)
+    if batch is None:
+        return web.json_response({"error": "That raid has expired"}, status=404)
+    in_batch = {user["id"] for user in batch["users"]}
+    if not set(user_ids) <= in_batch:
+        return web.json_response({"error": "Those people weren't banned in that raid"}, status=400)
+
+    name = request[SESSION_KEY].name
+    unbanned, failed = [], 0
+    for user_id in user_ids:
+        try:
+            await guild.unban(discord.Object(int(user_id)), reason=f"Unbanned from the dashboard by {name}")
+            unbanned.append(user_id)
+        except discord.NotFound:
+            unbanned.append(user_id)  # already unbanned
+        except discord.HTTPException:
+            failed += 1
+    try:
+        batch = await joinraid.mark_unbanned(redis, guild.id, batch_id, unbanned) or batch
+    except (RedisError, OSError):
+        pass
+    return web.json_response({"batch": batch, "failed": failed})

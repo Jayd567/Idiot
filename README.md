@@ -40,6 +40,7 @@ Fill in both `.env` files, then start everything:
 | `DISCORD_CLIENT_SECRET` | `.env` | For the dashboard | Lets you log in to the dashboard with Discord |
 | `DASHBOARD_OWNER_ID` | `.env` | For the dashboard | Your Discord user ID. Nobody else can log in. |
 | `DASHBOARD_PORT` | `.env` | No | Defaults to `8080` |
+| `MEMBERS_INTENT` | `.env` | No | `true` lets the bot see members join, for raid detection. Turn on Server Members Intent in the Developer Portal first, or the bot won't log in. |
 
 More settings live in `idiot/config.py` and each feature's `config.py`.
 
@@ -55,6 +56,8 @@ A control panel at `http://localhost:8080`, only reachable from the computer run
 If the bot logs "couldn't open port 8080", something else on the computer has that port. Set `DASHBOARD_PORT` to another number, such as 8090, and use that port in the redirect too.
 
 Features, Voice and Moderation settings are per server, picked at the top of the page, and apply without a restart. The moderation values in `.env` (such as `MODERATION_FLAG_THRESHOLD`) are now the defaults a server starts with. The mod-log channel is still one channel for every server.
+
+Before a message reaches Gemini, free checks catch blocked words (through leetspeak and stretched letters), scam links, mass pings and glitch text, and wave through harmless messages like "gg". Gemini reads the channel's last few messages for context and rates severity and certainty from 1 to 10; their product is the score. Deleted messages climb a ladder: a warning DM, then a 10 minute timeout, then 24 hours and a mod alert. Every action gets a case number per server, for `/case`, `/reasoning` and `/history`. All of it is set per server on the Moderation page, along with roles and channels that skip Gemini, and a list of raid bans to undo.
 
 The Rowdiness page ranks members by how often, and how surely, moderation acted on them in the last 30 days, with spam lockouts alongside. It starts empty and fills from the moment this version runs. The Logs page shows the end of `logs/bot.log` and `idiot-voice/logs/idiot-voice.log`.
 
@@ -76,7 +79,7 @@ The Servers page lists every server Idiot is in, with totals across all of them.
 | Games | `/minesweeper` `/sokoban` `/memory` `/trivia` `/simon` `/wordle` |
 | Investing | `/crypto` `/meme` `/launchpad` |
 | Other | `/pet` `/restaurant` |
-| Mods only | `/modlogchannel` `/modstats` `/modsuggestions` `/resethistory` `/lockdown` |
+| Mods only | `/case` `/reasoning` `/history` `/modlogchannel` `/modstats` `/modsuggestions` `/resethistory` `/lockdown` |
 
 ## How it works
 
