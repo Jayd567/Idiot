@@ -1,4 +1,4 @@
-"""/fish, /keepnet, /fishopedia and /tacklebox."""
+"""/fish, /keepnet, /fishopedia, /tacklebox, /showcase and /trophies."""
 import time
 import unicodedata
 
@@ -10,10 +10,11 @@ from idiot.features.economy import atomic as economy_atomic
 from idiot.features.economy import inventory
 from idiot.features.economy.items import get_item
 
-from . import data, rules, store
+from . import data, rules, store, trophies
 from .store import BAIT_PACKS, Refused
 from .views import (BottleView, CatchView, KeepnetView, ReportButton, bottle_embed, card_embed, catch_embed,
-                    progress_embed, tackle_text, weight_text)
+                    progress_embed, showcase_embed, tackle_text, trophy_list_embed, trophy_pages, unlock_lines,
+                    weight_text, with_unlocks)
 
 _WATERS = [app_commands.Choice(name="Freshwater", value="fresh"), app_commands.Choice(name="Saltwater", value="salt")]
 _TACKLE_ITEMS = [
@@ -69,7 +70,8 @@ async def fish_cmd(interaction: discord.Interaction, water: app_commands.Choice[
     if result.bottle:
         await _send_bottle(interaction, redis_client, result, bait_left, bait)
         return
-    embed = catch_embed(result, bait_left, _seasonal_biting(water.value, result.season), bait)
+    embed = with_unlocks(catch_embed(result, bait_left, _seasonal_biting(water.value, result.season), bait),
+                         result.trophies)
     if result.catch is None:
         await interaction.followup.send(embed=embed)
         return
@@ -79,7 +81,7 @@ async def fish_cmd(interaction: discord.Interaction, water: app_commands.Choice[
 
 async def _send_bottle(interaction: discord.Interaction, redis_client, result: store.CastResult, bait_left: int,
                        bait) -> None:
-    embed = bottle_embed(result, bait_left, bait)
+    embed = with_unlocks(bottle_embed(result, bait_left, bait), result.trophies)
     note = result.bottle["note"]
     if note:
         view = discord.ui.View(timeout=None)
@@ -182,8 +184,10 @@ class TackleboxGroup(app_commands.Group):
                 owned = await store.buy_bait(redis_client, interaction.user.id, pack.value, item.value)
                 text = f"{bought.emoji} Bought {pack.value} {bought.name}. You have {owned} now."
             else:
-                await store.buy_tackle(redis_client, interaction.user.id, item.value)
+                earned = await store.buy_tackle(redis_client, interaction.user.id, item.value)
                 text = f"{bought.emoji} Bought a {bought.name} for {bought.price:,} coins."
+                if earned:
+                    text += f"\n{unlock_lines(earned)}"
         except Refused as refused:
             await interaction.followup.send(str(refused))
             return
@@ -209,8 +213,101 @@ class TackleboxGroup(app_commands.Group):
 _tacklebox_group = TackleboxGroup()
 
 
+@app_commands.command(name="showcase", description="Show off your fishing trophies, or see someone else's")
+@app_commands.describe(user="Whose showcase to see")
+async def showcase_cmd(interaction: discord.Interaction, user: discord.User | None = None):
+    redis_client = await _open(interaction)
+    if redis_client is None:
+        return
+    who = user or interaction.user
+    earned = await store.earned_ids(redis_client, who.id)
+    if not earned:
+        hint = " Go `/fish`." if who.id == interaction.user.id else ""
+        await interaction.followup.send(f"{_plain(who.display_name)} hasn't earned any fishing trophies yet.{hint}")
+        return
+    pinned = [trophies.BY_ID[i] for i in await store.pins(redis_client, who.id) if i in earned]
+    shelf = pinned or trophies.hardest_first(earned)[:store.SHOWCASE_SIZE]
+    progress = await store.snapshot(redis_client, who.id)
+    found = [fid for fid in progress.dex if fid in data.FISH]
+    golden = sum(1 for fid in found if progress.dex[fid]["golden"])
+    await interaction.followup.send(embed=showcase_embed(who.display_name, shelf, len(earned), len(found), golden))
+
+
+async def _earned_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    redis_client = await economy_atomic.get_redis()
+    if redis_client is None:
+        return []
+    earned = await store.earned_ids(redis_client, interaction.user.id)
+    return _trophy_choices((t for t in trophies.TROPHIES if t.id in earned), current)
+
+
+async def _pinned_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    redis_client = await economy_atomic.get_redis()
+    if redis_client is None:
+        return []
+    pinned = await store.pins(redis_client, interaction.user.id)
+    return _trophy_choices((trophies.BY_ID[i] for i in pinned if i in trophies.BY_ID), current)
+
+
+def _trophy_choices(pool, current: str) -> list[app_commands.Choice[str]]:
+    needle = current.casefold().strip()
+    return [app_commands.Choice(name=f"{t.name} ({t.tier.title()})", value=t.id)
+            for t in pool if needle in t.name.casefold()][:25]
+
+
+class TrophiesGroup(app_commands.Group):
+    def __init__(self):
+        super().__init__(name="trophies", description="Your fishing trophies")
+
+    @app_commands.command(name="list", description="Every fishing trophy and how close you are")
+    @app_commands.describe(page="Which page")
+    async def list_(self, interaction: discord.Interaction, page: app_commands.Range[int, 1, trophy_pages()] = 1):
+        redis_client = await _open(interaction)
+        if redis_client is None:
+            return
+        earned = await store.earned_ids(redis_client, interaction.user.id)
+        progress = await store.snapshot(redis_client, interaction.user.id)
+        await interaction.followup.send(embed=trophy_list_embed(progress, earned, min(page, trophy_pages())))
+
+    @app_commands.command(name="pin", description="Put a trophy on your showcase (up to 5)")
+    @app_commands.describe(trophy="One of your trophies")
+    @app_commands.autocomplete(trophy=_earned_autocomplete)
+    async def pin(self, interaction: discord.Interaction, trophy: str):
+        redis_client = await _open(interaction)
+        if redis_client is None:
+            return
+        try:
+            await store.pin(redis_client, interaction.user.id, trophy)
+        except Refused as refused:
+            await interaction.followup.send(str(refused))
+            return
+        shelf = await store.pins(redis_client, interaction.user.id)
+        names = ", ".join(trophies.BY_ID[i].name for i in shelf if i in trophies.BY_ID)
+        await interaction.followup.send(f"Pinned **{trophies.BY_ID[trophy].name}**. Your showcase: {names}.")
+
+    @app_commands.command(name="unpin", description="Take a trophy off your showcase")
+    @app_commands.describe(trophy="A pinned trophy")
+    @app_commands.autocomplete(trophy=_pinned_autocomplete)
+    async def unpin(self, interaction: discord.Interaction, trophy: str):
+        redis_client = await _open(interaction)
+        if redis_client is None:
+            return
+        try:
+            await store.unpin(redis_client, interaction.user.id, trophy)
+        except Refused as refused:
+            await interaction.followup.send(str(refused))
+            return
+        name = trophies.BY_ID[trophy].name if trophy in trophies.BY_ID else "That trophy"
+        await interaction.followup.send(f"Took **{name}** off your showcase.")
+
+
+_trophies_group = TrophiesGroup()
+
+
 def register(tree: app_commands.CommandTree) -> None:
     tree.add_command(fish_cmd)
     tree.add_command(keepnet_cmd)
     tree.add_command(fishopedia_cmd)
     tree.add_command(_tacklebox_group)
+    tree.add_command(showcase_cmd)
+    tree.add_command(_trophies_group)

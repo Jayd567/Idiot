@@ -8,7 +8,7 @@ from idiot.features.economy import atomic as economy_atomic
 from idiot.features.economy.items import Item
 from idiot.moderation import engine
 
-from . import bottles
+from . import bottles, trophies
 from .config import NOTE_MAX
 
 log = logging.getLogger("claude-bot")
@@ -40,6 +40,55 @@ def tackle_text(tackle: Fish | rules.Tackle) -> str:
     hook = f"{tackle.hook.title()} hook" if tackle.hook else "No hook"
     bobber = {"none": "No bobber", "float": "Float", "slip": "Slip bobber", "sinker": "Sinker"}[tackle.bobber]
     return f"{hook} · {bobber} · {tackle.bait.title()}"
+
+
+def unlock_lines(earned: list) -> str:
+    return "\n".join(f"🏆 New trophy: {trophy.name}" for trophy in earned)
+
+
+def with_unlocks(embed: discord.Embed, earned: list) -> discord.Embed:
+    if earned:
+        embed.description = f"{embed.description or ''}\n\n{unlock_lines(earned)}".strip()
+    return embed
+
+
+def _trophy_line(trophy) -> str:
+    return f"{trophy.emoji} **{trophy.name}** {trophies.TIER_EMOJI[trophy.tier]}"
+
+
+def showcase_embed(user_name: str, pinned: list, earned_count: int, dex_count: int,
+                   golden_species: int) -> discord.Embed:
+    lines = [_trophy_line(trophy) for trophy in pinned]
+    lines += ["", f"📖 Fish O' Pedia {dex_count:,} / {len(data.FISH):,} · ✨ {golden_species:,} golden species"]
+    embed = discord.Embed(title=f"🏆 {user_name}'s showcase", description="\n".join(lines),
+                          color=discord.Color.gold())
+    embed.set_footer(text=f"{earned_count} / {len(trophies.TROPHIES)} trophies · Pin yours with /trophies pin")
+    return embed
+
+
+TROPHIES_PER_PAGE = 10
+
+
+def trophy_pages() -> int:
+    return -(-len(trophies.TROPHIES) // TROPHIES_PER_PAGE)
+
+
+def trophy_list_embed(p: trophies.Progress, earned: set[str], page: int) -> discord.Embed:
+    page = max(1, min(page, trophy_pages()))
+    start = (page - 1) * TROPHIES_PER_PAGE
+    lines = []
+    for trophy in trophies.TROPHIES[start:start + TROPHIES_PER_PAGE]:
+        if trophy.id in earned:
+            lines.append(f"✅ {_trophy_line(trophy)}\n-# {trophies.how(trophy)}")
+            continue
+        have, goal = trophies.progress(trophy, p)
+        count = f" · {have:,} / {goal:,}" if goal > 1 else ""
+        lines.append(f"🔒 {trophy.emoji} {trophy.name} {trophies.TIER_EMOJI[trophy.tier]}\n"
+                     f"-# {trophies.how(trophy)}{count}")
+    embed = discord.Embed(title=f"🏆 Fishing trophies · {len(earned)} / {len(trophies.TROPHIES)}",
+                          description="\n".join(lines), color=discord.Color.gold())
+    embed.set_footer(text=f"Page {page} / {trophy_pages()} · 🥉 Bronze 🥈 Silver 🥇 Gold 💎 Platinum")
+    return embed
 
 
 def bottle_embed(result: store.CastResult, bait_left: int, bait: Item) -> discord.Embed:
@@ -137,10 +186,12 @@ class _OwnerView(discord.ui.View):
             child.disabled = True
         self.stop()
 
-    async def _sold(self, interaction: discord.Interaction, coins: int, what: str) -> None:
+    async def _sold(self, interaction: discord.Interaction, sold: store.SellResult, what: str) -> None:
         self._close()
-        text = f"Sold {what} for **{coins:,}** coins." if coins else \
+        text = f"Sold {what} for **{sold.coins:,}** coins." if sold.coins else \
             "Couldn't sell right now: it's already sold, or the treasury/daily quota can't pay."
+        if sold.trophies:
+            text += f"\n{unlock_lines(sold.trophies)}"
         await interaction.response.edit_message(content=text, view=self)
 
     async def on_timeout(self) -> None:
@@ -159,20 +210,20 @@ class CatchView(_OwnerView):
 
     @discord.ui.button(label="Sell", style=discord.ButtonStyle.success)
     async def sell(self, interaction: discord.Interaction, button: discord.ui.Button):
-        coins = await store.sell(self.redis_client, self.user_id, self.guild_id, self.catch_id)
-        await self._sold(interaction, coins, "it")
+        sold = await store.sell(self.redis_client, self.user_id, self.guild_id, self.catch_id)
+        await self._sold(interaction, sold, "it")
 
     @discord.ui.button(label="Sell all", style=discord.ButtonStyle.secondary)
     async def sell_all(self, interaction: discord.Interaction, button: discord.ui.Button):
-        coins = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
-        await self._sold(interaction, coins, "your keepnet")
+        sold = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
+        await self._sold(interaction, sold, "your keepnet")
 
 
 class KeepnetView(_OwnerView):
     @discord.ui.button(label="Sell all", style=discord.ButtonStyle.success)
     async def sell_all(self, interaction: discord.Interaction, button: discord.ui.Button):
-        coins = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
-        await self._sold(interaction, coins, "your keepnet")
+        sold = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
+        await self._sold(interaction, sold, "your keepnet")
 
 
 class NoteModal(discord.ui.Modal, title="Write a note"):
