@@ -8,14 +8,25 @@ from discord import app_commands
 from idiot import settings
 from idiot.features.economy import atomic as economy_atomic
 from idiot.features.economy import inventory
-from idiot.features.economy.items import BAIT_WORMS, get_item
+from idiot.features.economy.items import get_item
 
-from . import data, store
+from . import data, rules, store
 from .store import BAIT_PACKS, Refused
-from .views import CatchView, KeepnetView, card_embed, catch_embed, progress_embed, weight_text
+from .views import (BottleView, CatchView, KeepnetView, ReportButton, bottle_embed, card_embed, catch_embed,
+                    progress_embed, tackle_text, weight_text)
 
 _WATERS = [app_commands.Choice(name="Freshwater", value="fresh"), app_commands.Choice(name="Saltwater", value="salt")]
-_BAITS = [app_commands.Choice(name=get_item(BAIT_WORMS).name, value=BAIT_WORMS)]
+_TACKLE_ITEMS = [
+    app_commands.Choice(name=f"{get_item(item_id).name} ({get_item(item_id).price:,} coins)", value=item_id)
+    for item_id in (*rules.HOOK_ITEMS.values(), *rules.BOBBER_ITEMS.values())
+] + [app_commands.Choice(name=f"{get_item(item_id).name} (bait)", value=item_id) for item_id in rules.BAIT_ITEMS.values()]
+_EQUIP_PIECES = (
+    [app_commands.Choice(name=get_item(item_id).name, value=f"hook:{name}") for name, item_id in rules.HOOK_ITEMS.items()]
+    + [app_commands.Choice(name="No bobber", value="bobber:none")]
+    + [app_commands.Choice(name=get_item(item_id).name, value=f"bobber:{name}")
+       for name, item_id in rules.BOBBER_ITEMS.items()]
+    + [app_commands.Choice(name=get_item(item_id).name, value=f"bait:{name}") for name, item_id in rules.BAIT_ITEMS.items()]
+)
 _PACKS = [app_commands.Choice(name=f"{size} for {price} coins", value=size) for size, price in BAIT_PACKS.items()]
 
 
@@ -53,12 +64,29 @@ async def fish_cmd(interaction: discord.Interaction, water: app_commands.Choice[
     except Refused as refused:
         await interaction.followup.send(str(refused))
         return
-    bait_left = (await inventory.get_inventory(redis_client, interaction.user.id)).get(BAIT_WORMS, 0)
-    embed = catch_embed(result, bait_left, _seasonal_biting(water.value, result.season))
+    bait = get_item(rules.BAIT_ITEMS[(await store.tackle(redis_client, interaction.user.id)).bait])
+    bait_left = (await inventory.get_inventory(redis_client, interaction.user.id)).get(bait.id, 0)
+    if result.bottle:
+        await _send_bottle(interaction, redis_client, result, bait_left, bait)
+        return
+    embed = catch_embed(result, bait_left, _seasonal_biting(water.value, result.season), bait)
     if result.catch is None:
         await interaction.followup.send(embed=embed)
         return
     view = CatchView(redis_client, interaction.user.id, interaction.guild.id, result.catch_id)
+    view.message = await interaction.followup.send(embed=embed, view=view)
+
+
+async def _send_bottle(interaction: discord.Interaction, redis_client, result: store.CastResult, bait_left: int,
+                       bait) -> None:
+    embed = bottle_embed(result, bait_left, bait)
+    note = result.bottle["note"]
+    if note:
+        view = discord.ui.View(timeout=None)
+        view.add_item(ReportButton(interaction.guild.id, note["id"]))
+        await interaction.followup.send(embed=embed, view=view)
+        return
+    view = BottleView(redis_client, interaction.user.id, interaction.guild.id, result.bottle["id"])
     view.message = await interaction.followup.send(embed=embed, view=view)
 
 
@@ -119,19 +147,63 @@ class TackleboxGroup(app_commands.Group):
     def __init__(self):
         super().__init__(name="tacklebox", description="Bait and tackle for /fish")
 
-    @app_commands.command(name="buy", description="Buy a pack of bait")
-    @app_commands.choices(bait=_BAITS, pack=_PACKS)
-    async def buy(self, interaction: discord.Interaction, bait: app_commands.Choice[str], pack: app_commands.Choice[int]):
+    @app_commands.command(name="view", description="What's on your line and in your tacklebox")
+    async def view(self, interaction: discord.Interaction):
         redis_client = await _open(interaction)
         if redis_client is None:
             return
+        on_line = await store.tackle(redis_client, interaction.user.id)
+        owned = await inventory.get_inventory(redis_client, interaction.user.id)
+        embed = discord.Embed(title="🧰 Tacklebox", description=f"On the line: **{tackle_text(on_line)}**",
+                              color=discord.Color.teal())
+        for title, pieces in (("Hooks", rules.HOOK_ITEMS), ("Bobbers", rules.BOBBER_ITEMS)):
+            have = [get_item(item_id).name for item_id in pieces.values() if owned.get(item_id, 0)]
+            embed.add_field(name=title, value=", ".join(have) or "None yet")
+        bait = [f"{get_item(item_id).emoji} {get_item(item_id).name} ×{owned[item_id]}"
+                for item_id in rules.BAIT_ITEMS.values() if owned.get(item_id, 0)]
+        embed.add_field(name="Bait", value="\n".join(bait) or "None", inline=False)
+        embed.set_footer(text="Each fish bites best on one setup. Its Fish O' Pedia card shows it once you've caught one.")
+        await interaction.followup.send(embed=embed)
+
+    @app_commands.command(name="buy", description="Buy a hook, a bobber or a pack of bait")
+    @app_commands.describe(item="What to buy", pack="How much bait (bait only)")
+    @app_commands.choices(item=_TACKLE_ITEMS, pack=_PACKS)
+    async def buy(self, interaction: discord.Interaction, item: app_commands.Choice[str],
+                  pack: app_commands.Choice[int] | None = None):
+        redis_client = await _open(interaction)
+        if redis_client is None:
+            return
+        bought = get_item(item.value)
         try:
-            owned = await store.buy_bait(redis_client, interaction.user.id, pack.value, bait.value)
+            if item.value in rules.BAIT_ITEMS.values():
+                if pack is None:
+                    await interaction.followup.send("Pick a pack size: 10, 25 or 50.")
+                    return
+                owned = await store.buy_bait(redis_client, interaction.user.id, pack.value, item.value)
+                text = f"{bought.emoji} Bought {pack.value} {bought.name}. You have {owned} now."
+            else:
+                await store.buy_tackle(redis_client, interaction.user.id, item.value)
+                text = f"{bought.emoji} Bought a {bought.name} for {bought.price:,} coins."
         except Refused as refused:
             await interaction.followup.send(str(refused))
             return
-        item = get_item(bait.value)
-        await interaction.followup.send(f"{item.emoji} Bought {pack.value} {item.name}. You have {owned} now.")
+        on_line = await store.tackle(redis_client, interaction.user.id)
+        await interaction.followup.send(f"{text}\nOn the line: **{tackle_text(on_line)}**")
+
+    @app_commands.command(name="equip", description="Put a hook, bobber or bait on your line")
+    @app_commands.describe(piece="What to put on")
+    @app_commands.choices(piece=_EQUIP_PIECES)
+    async def equip(self, interaction: discord.Interaction, piece: app_commands.Choice[str]):
+        redis_client = await _open(interaction)
+        if redis_client is None:
+            return
+        slot, value = piece.value.split(":", 1)
+        try:
+            on_line = await store.equip(redis_client, interaction.user.id, slot, value)
+        except Refused as refused:
+            await interaction.followup.send(str(refused))
+            return
+        await interaction.followup.send(f"On the line: **{tackle_text(on_line)}**")
 
 
 _tacklebox_group = TackleboxGroup()

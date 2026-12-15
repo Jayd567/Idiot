@@ -4,3 +4,4 @@ node_modules/
 data/
 logs/
 *.log
+!idiot/features/fishing/data/

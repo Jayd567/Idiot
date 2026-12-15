@@ -1,5 +1,17 @@
-"""Embeds and buttons for /fish, /keepnet and /fishopedia."""
+"""Embeds and buttons for /fish, /keepnet, /fishopedia and /tacklebox."""
+import logging
+import time
+
 import discord
+
+from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy.items import Item
+from idiot.moderation import engine
+
+from . import bottles
+from .config import NOTE_MAX
+
+log = logging.getLogger("claude-bot")
 
 from . import data, rules, store
 from .data import Fish
@@ -13,6 +25,8 @@ RARITY_COLOR = {
 
 
 def weight_text(kg: float) -> str:
+    if kg < 0.01:
+        return f"{kg * 1000:.1f} g"
     return f"{kg * 1000:,.0f} g" if kg < 1 else f"{kg:,.1f} kg"
 
 
@@ -22,8 +36,29 @@ def seasons_text(fish: Fish) -> str:
     return ", ".join(f"{SEASON_EMOJI[s]} {s.title()}" for s in fish.seasons)
 
 
-def catch_embed(result: store.CastResult, bait_left: int, biting: int) -> discord.Embed:
-    footer = f"{SEASON_EMOJI[result.season]} {result.season.title()} · {biting} seasonal fish biting · 🪱 {bait_left} left"
+def tackle_text(tackle: Fish | rules.Tackle) -> str:
+    hook = f"{tackle.hook.title()} hook" if tackle.hook else "No hook"
+    bobber = {"none": "No bobber", "float": "Float", "slip": "Slip bobber", "sinker": "Sinker"}[tackle.bobber]
+    return f"{hook} · {bobber} · {tackle.bait.title()}"
+
+
+def bottle_embed(result: store.CastResult, bait_left: int, bait: Item) -> discord.Embed:
+    note = result.bottle["note"]
+    if note:
+        quoted = "\n".join(f"> {line}" for line in note["text"].splitlines())
+        embed = discord.Embed(title="🍾 A message in a bottle", color=discord.Color.teal(),
+                              description=f"{quoted}\n-# Written by someone in this server.")
+    else:
+        embed = discord.Embed(title="🍾 An empty bottle", color=discord.Color.dark_teal(),
+                              description="Write a note and toss it back. Someone in this server might find it.")
+    embed.set_footer(text=f"{SEASON_EMOJI[result.season]} {result.season.title()} · "
+                          f"{bait.emoji} {bait_left} {bait.name} left")
+    return embed
+
+
+def catch_embed(result: store.CastResult, bait_left: int, biting: int, bait: Item) -> discord.Embed:
+    footer = (f"{SEASON_EMOJI[result.season]} {result.season.title()} · {biting} seasonal fish biting · "
+              f"{bait.emoji} {bait_left} {bait.name} left")
     if result.catch is None:
         embed = discord.Embed(title="🎣 Nothing's biting", color=discord.Color.dark_grey(),
                               description="The fish have seen a lot of hooks this hour and are keeping their distance.")
@@ -52,7 +87,8 @@ def catch_embed(result: store.CastResult, bait_left: int, biting: int) -> discor
 def card_embed(fish: Fish, entry: dict | None) -> discord.Embed:
     if entry is None:
         embed = discord.Embed(title="🐟 ??? Not found yet", color=discord.Color.dark_grey())
-        embed.description = f"{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {seasons_text(fish)}"
+        embed.description = (f"{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {seasons_text(fish)}"
+                             f" · Likes {fish.bait}")
         return embed
     golden = " ✨" if entry["golden"] else ""
     embed = discord.Embed(title=f"🐟 {fish.name}{golden}", url=fish.wiki_url or None, color=RARITY_COLOR[fish.rarity])
@@ -63,6 +99,7 @@ def card_embed(fish: Fish, entry: dict | None) -> discord.Embed:
     embed.add_field(name="Caught", value=f"{entry['caught']:,}")
     embed.add_field(name="Golden", value=f"{entry['golden']:,}")
     embed.add_field(name="Record", value=weight_text(entry["record_kg"]))
+    embed.add_field(name="Best tackle", value=tackle_text(fish), inline=False)
     embed.set_footer(text="From Wikipedia (CC BY-SA 4.0) and GBIF.org")
     return embed
 
@@ -136,3 +173,79 @@ class KeepnetView(_OwnerView):
     async def sell_all(self, interaction: discord.Interaction, button: discord.ui.Button):
         coins = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
         await self._sold(interaction, coins, "your keepnet")
+
+
+class NoteModal(discord.ui.Modal, title="Write a note"):
+    note = discord.ui.TextInput(label="Your note", style=discord.TextStyle.paragraph, max_length=NOTE_MAX,
+                                placeholder="No links or @mentions. Whoever finds it won't see your name.")
+
+    def __init__(self, bottle_view: "BottleView"):
+        super().__init__()
+        self.bottle_view = bottle_view
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        view = self.bottle_view
+        try:
+            await store.write_note(view.redis_client, view.guild_id, view.user_id, view.bottle_id,
+                                   str(self.note.value), time.time())
+        except store.Refused as refused:
+            await interaction.response.send_message(f"{refused} The bottle's still yours if you want to try again.",
+                                                    ephemeral=True)
+            return
+        await interaction.response.send_message("Tossed back in. Someone might fish it up.", ephemeral=True)
+        view._close()
+        if view.message is not None:
+            try:
+                await view.message.edit(view=view)
+            except discord.HTTPException:
+                pass
+
+
+class BottleView(_OwnerView):
+    def __init__(self, redis_client, user_id: int, guild_id: int, bottle_id: str):
+        super().__init__(redis_client, user_id, guild_id)
+        self.timeout = 600
+        self.bottle_id = bottle_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.user_id:
+            return True
+        await interaction.response.send_message("That's not your bottle.", ephemeral=True)
+        return False
+
+    @discord.ui.button(label="Write a note", style=discord.ButtonStyle.primary, emoji="✏️")
+    async def write(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(NoteModal(self))
+
+
+class ReportButton(discord.ui.DynamicItem[discord.ui.Button],
+                   template=r"^fishing-report:(?P<guild_id>[0-9]+):(?P<note_id>[0-9a-f]{10})$"):
+    """On a found note. Matched by custom_id, so it still works after a restart."""
+
+    def __init__(self, guild_id: int, note_id: str):
+        super().__init__(discord.ui.Button(label="Report", style=discord.ButtonStyle.danger,
+                                           custom_id=f"fishing-report:{guild_id}:{note_id}"))
+        self.guild_id = guild_id
+        self.note_id = note_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match):
+        return cls(int(match["guild_id"]), match["note_id"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        redis_client = await economy_atomic.get_redis()
+        target = await bottles.report_target(redis_client, self.guild_id, self.note_id) if redis_client else None
+        if target is None:
+            await interaction.response.send_message("That note's already been reported.", ephemeral=True)
+            return
+        try:
+            await engine.report_content(interaction.client, self.guild_id, target["author"], interaction.user,
+                                        target["text"], "Message in a bottle")
+        except Exception:
+            log.exception("Couldn't report bottle note %s", self.note_id)
+            await bottles.remember_found(redis_client, self.guild_id, target)
+            await interaction.response.send_message("Couldn't send the report just now. Try again in a bit.",
+                                                    ephemeral=True)
+            return
+        await interaction.response.send_message("Reported to the mods. Thanks.", ephemeral=True)
+

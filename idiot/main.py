@@ -82,6 +82,11 @@ def _register_moderation_buttons() -> None:
         client.add_dynamic_items(*engine.MOD_ACTION_DYNAMIC_ITEMS)
     except Exception:
         log.exception("Failed to register moderation buttons")
+    try:
+        from idiot.features.fishing.views import ReportButton
+        client.add_dynamic_items(ReportButton)
+    except Exception:
+        log.exception("Failed to register the bottle Report button")
 
 
 @client.event
