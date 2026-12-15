@@ -409,7 +409,35 @@
               </label>
               <span class="field-error" data-for="group_activities"></span>
             </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Factories</span><span class="detail">/factory, /monopoly, /monopolies</span></span>
+                <input type="checkbox" role="switch" data-setting="group_factory">
+              </label>
+              <span class="field-error" data-for="group_factory"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Fishing</span><span class="detail">/fish, /keepnet, /fishopedia, /tacklebox</span></span>
+                <input type="checkbox" role="switch" data-setting="group_fishing">
+              </label>
+              <span class="field-error" data-for="group_fishing"></span>
+            </li>
             </ul>
+            <form class="limits guild-form" novalidate>
+              <label class="field">
+                <span>Fishing seasons follow the</span>
+                <select name="fishing_hemisphere">
+                  <option value="north">Northern hemisphere</option>
+                  <option value="south">Southern hemisphere</option>
+                </select>
+                <span class="field-error" data-for="fishing_hemisphere"></span>
+              </label>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
           </section>
         </div>
       </section>

@@ -131,7 +131,7 @@ FIELDS = {
     "weekly_cap_usd": Field(4.0, _between(0, 70)),
 }
 
-GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities", "factory")
+GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities", "factory", "fishing")
 
 TTS_VOICES = (
     "en-US-GuyNeural", "en-US-ChristopherNeural", "en-US-EricNeural", "en-US-AriaNeural",
@@ -151,6 +151,8 @@ GUILD_FIELDS = {
     "voice_event_comment_chance": Field(config.VOICE_EVENT_COMMENT_CHANCE, _between(0, 1)),
     "text_spillover_chance": Field(config.TEXT_SPILLOVER_CHANCE, _between(0, 1)),
     "tts_voice": Field(config.EDGE_TTS_VOICE, _choice(TTS_VOICES)),
+    # Which hemisphere's seasons decide what's biting in /fish.
+    "fishing_hemisphere": Field("north", _choice(("north", "south"))),
     "moderation_enabled": Field(config.MODERATION_ENABLED, _switch),
     "mod_flag_threshold": Field(config.MODERATION_FLAG_THRESHOLD, _percent),
     "mod_delete_threshold": Field(config.MODERATION_DELETE_THRESHOLD, _percent),

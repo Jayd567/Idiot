@@ -9,7 +9,10 @@ from .config import MATERIAL_DROP_CHANCE
 
 
 async def maybe_drop(redis_client, user_id: int, item_id: str, rng: random.Random = random) -> bool:
-    if rng.random() >= MATERIAL_DROP_CHANCE:
+    from .collection import player_effects  # collection pulls in the whole factory package
+
+    chance = MATERIAL_DROP_CHANCE * (await player_effects(redis_client, user_id)).mult("materials")
+    if rng.random() >= chance:
         return False
     await inventory.add_item(redis_client, user_id, item_id, 1)
     return True

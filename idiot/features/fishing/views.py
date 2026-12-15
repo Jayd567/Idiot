@@ -1,0 +1,138 @@
+"""Embeds and buttons for /fish, /keepnet and /fishopedia."""
+import discord
+
+from . import data, rules, store
+from .data import Fish
+
+SEASON_EMOJI = {"spring": "🌱", "summer": "☀️", "autumn": "🍂", "winter": "❄️"}
+WATER_TEXT = {"fresh": "Freshwater", "salt": "Saltwater", "both": "Fresh & salt water"}
+RARITY_COLOR = {
+    "common": discord.Color.light_grey(), "uncommon": discord.Color.green(), "rare": discord.Color.blue(),
+    "epic": discord.Color.purple(), "legendary": discord.Color.orange(),
+}
+
+
+def weight_text(kg: float) -> str:
+    return f"{kg * 1000:,.0f} g" if kg < 1 else f"{kg:,.1f} kg"
+
+
+def seasons_text(fish: Fish) -> str:
+    if not fish.seasons:
+        return "All year"
+    return ", ".join(f"{SEASON_EMOJI[s]} {s.title()}" for s in fish.seasons)
+
+
+def catch_embed(result: store.CastResult, bait_left: int, biting: int) -> discord.Embed:
+    footer = f"{SEASON_EMOJI[result.season]} {result.season.title()} · {biting} seasonal fish biting · 🪱 {bait_left} left"
+    if result.catch is None:
+        embed = discord.Embed(title="🎣 Nothing's biting", color=discord.Color.dark_grey(),
+                              description="The fish have seen a lot of hooks this hour and are keeping their distance.")
+        embed.set_footer(text=footer)
+        return embed
+    catch = result.catch
+    fish = data.FISH[catch.fish_id]
+    golden = "✨ GOLDEN " if catch.golden else ""
+    embed = discord.Embed(
+        title=f"🎣 You caught a {catch.size} {golden}{fish.name}!",
+        color=discord.Color.gold() if catch.golden else RARITY_COLOR[fish.rarity],
+    )
+    lines = [f"{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {weight_text(catch.kg)} · worth **{catch.value:,}** coins"]
+    if result.new_fish:
+        bonus = f" (+{result.bonus} coins)" if result.bonus else ""
+        lines.append(f"🆕 **NEW FISH FOUND**, added to the Fish O' Pedia ({result.dex_count:,} / {len(data.FISH):,}){bonus}")
+    if result.new_golden:
+        lines.append("✨ **NEW GOLDEN FISH**, marked in your Fish O' Pedia")
+    if result.old_record is not None:
+        lines.append(f"🏆 New personal record! {weight_text(catch.kg)} (was {weight_text(result.old_record)})")
+    embed.description = "\n".join(lines)
+    embed.set_footer(text=footer)
+    return embed
+
+
+def card_embed(fish: Fish, entry: dict | None) -> discord.Embed:
+    if entry is None:
+        embed = discord.Embed(title="🐟 ??? Not found yet", color=discord.Color.dark_grey())
+        embed.description = f"{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {seasons_text(fish)}"
+        return embed
+    golden = " ✨" if entry["golden"] else ""
+    embed = discord.Embed(title=f"🐟 {fish.name}{golden}", url=fish.wiki_url or None, color=RARITY_COLOR[fish.rarity])
+    scientific = f"*{fish.scientific}*" + (" (a group of species)" if fish.group else "")
+    embed.description = (
+        f"{scientific}\n{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {seasons_text(fish)}\n\n{fish.fact}"
+    )
+    embed.add_field(name="Caught", value=f"{entry['caught']:,}")
+    embed.add_field(name="Golden", value=f"{entry['golden']:,}")
+    embed.add_field(name="Record", value=weight_text(entry["record_kg"]))
+    embed.set_footer(text="From Wikipedia (CC BY-SA 4.0) and GBIF.org")
+    return embed
+
+
+def progress_embed(entries: dict[str, dict]) -> discord.Embed:
+    found = [fid for fid in entries if fid in data.FISH]
+    golden = sum(1 for fid in found if entries[fid]["golden"])
+    lines = [f"**{len(found):,} / {len(data.FISH):,}** found · ✨ {golden:,} golden", ""]
+    for water in ("fresh", "salt"):
+        pool = data.by_water(water)
+        mine = sum(1 for fish in pool if fish.id in entries)
+        lines.append(f"{WATER_TEXT[water]}: {mine:,} / {len(pool):,}")
+    by_rarity = {r: sum(1 for fid in found if data.FISH[fid].rarity == r) for r in rules.RARITIES}
+    lines.append(" · ".join(f"{r.title()} {n}" for r, n in by_rarity.items()))
+    lines.append("\nLook one up with `/fishopedia fish:<name>`.")
+    return discord.Embed(title="📖 Fish O' Pedia", description="\n".join(lines), color=discord.Color.teal())
+
+
+class _OwnerView(discord.ui.View):
+    def __init__(self, redis_client, user_id: int, guild_id: int):
+        super().__init__(timeout=300)
+        self.redis_client = redis_client
+        self.user_id = user_id
+        self.guild_id = guild_id
+        self.message: discord.Message | None = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.user_id:
+            return True
+        await interaction.response.send_message("That's not your catch.", ephemeral=True)
+        return False
+
+    def _close(self) -> None:
+        for child in self.children:
+            child.disabled = True
+        self.stop()
+
+    async def _sold(self, interaction: discord.Interaction, coins: int, what: str) -> None:
+        self._close()
+        text = f"Sold {what} for **{coins:,}** coins." if coins else \
+            "Couldn't sell right now: it's already sold, or the treasury/daily quota can't pay."
+        await interaction.response.edit_message(content=text, view=self)
+
+    async def on_timeout(self) -> None:
+        self._close()
+        if self.message is not None:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
+
+class CatchView(_OwnerView):
+    def __init__(self, redis_client, user_id: int, guild_id: int, catch_id: str):
+        super().__init__(redis_client, user_id, guild_id)
+        self.catch_id = catch_id
+
+    @discord.ui.button(label="Sell", style=discord.ButtonStyle.success)
+    async def sell(self, interaction: discord.Interaction, button: discord.ui.Button):
+        coins = await store.sell(self.redis_client, self.user_id, self.guild_id, self.catch_id)
+        await self._sold(interaction, coins, "it")
+
+    @discord.ui.button(label="Sell all", style=discord.ButtonStyle.secondary)
+    async def sell_all(self, interaction: discord.Interaction, button: discord.ui.Button):
+        coins = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
+        await self._sold(interaction, coins, "your keepnet")
+
+
+class KeepnetView(_OwnerView):
+    @discord.ui.button(label="Sell all", style=discord.ButtonStyle.success)
+    async def sell_all(self, interaction: discord.Interaction, button: discord.ui.Button):
+        coins = await store.sell(self.redis_client, self.user_id, self.guild_id, None)
+        await self._sold(interaction, coins, "your keepnet")

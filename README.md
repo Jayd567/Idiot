@@ -78,6 +78,7 @@ The Servers page lists every server Idiot is in, with totals across all of them.
 | Items | `/shop` `/inventory` `/use` `/sell` `/buy` `/listings` `/cancel` |
 | Activities | `/hunt` `/dig` `/farm` |
 | Factories | `/factory` `/monopoly` `/monopolies` |
+| Fishing | `/fish` `/keepnet` `/fishopedia` `/tacklebox` |
 | Gambling | `/coinflip` `/slots` `/roulette` `/blackjack` `/scratch` `/horserace` |
 | Games | `/minesweeper` `/sokoban` `/memory` `/trivia` `/simon` `/wordle` |
 | Investing | `/crypto` `/meme` `/launchpad` |
@@ -91,6 +92,16 @@ A factory makes crates while you're away. Build a Small one for 7,500 coins with
 Collect the crates and sell them with one button. The price dips when lots of crates are sold at once and recovers over a couple of hours. Upgrading to Medium or Large takes Scrap Metal, Timber and Leather, which turn up now and then from `/dig`, `/farm` and `/hunt`.
 
 Two players can merge their factories with `/monopoly invite` for a bigger crew, 15% more crates and a steadier price. The crates are split by what each of them paid toward shifts.
+
+As a factory makes more crates over its lifetime it hits milestones, and each one lets you pick one of three modifiers to keep: things like a second forklift, a night shift or a service contract that change output, costs, breakdowns or how the market takes your crates. There are 150 to collect. Equip three with `/factory equip` (a monopoly runs both owners' three) and see your collection with `/factory mods`. You can swap them any time between shifts.
+
+### Fishing
+
+Buy a Fishing Rod in `/shop` and some bait with `/tacklebox buy`, then `/fish` in fresh or salt water every 10 seconds. Each cast uses one bait. Every catch is a real fish with a random size and weight; rarer and bigger fish sell for more, and about one catch in 10,000 is golden. Some fish only bite in certain seasons, which follow the real calendar (set the server's hemisphere on the dashboard).
+
+Every new species goes in your Fish O' Pedia. `/fishopedia fish:<name>` shows its card once you've caught it, with your personal record weight.
+
+Fish names and facts are from Wikipedia (CC BY-SA 4.0), taxonomy from Wikidata (CC0), and habitats, sightings and months from GBIF.org.
 
 ## How it works
 
