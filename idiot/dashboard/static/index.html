@@ -409,7 +409,35 @@
               </label>
               <span class="field-error" data-for="group_activities"></span>
             </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Factories</span><span class="detail">/factory, /monopoly, /monopolies</span></span>
+                <input type="checkbox" role="switch" data-setting="group_factory">
+              </label>
+              <span class="field-error" data-for="group_factory"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Fishing</span><span class="detail">/fish, /keepnet, /fishopedia, /tacklebox</span></span>
+                <input type="checkbox" role="switch" data-setting="group_fishing">
+              </label>
+              <span class="field-error" data-for="group_fishing"></span>
+            </li>
             </ul>
+            <form class="limits guild-form" novalidate>
+              <label class="field">
+                <span>Fishing seasons follow the</span>
+                <select name="fishing_hemisphere">
+                  <option value="north">Northern hemisphere</option>
+                  <option value="south">Southern hemisphere</option>
+                </select>
+                <span class="field-error" data-for="fishing_hemisphere"></span>
+              </label>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
           </section>
         </div>
       </section>
@@ -510,7 +538,7 @@
             </li>
             <li>
               <label class="switch-row">
-                <span><span class="switch-label">Images</span><span class="detail">Checks pictures and GIFs too (flags only)</span></span>
+                <span><span class="switch-label">Images</span><span class="detail">Checks pictures and GIFs too, and deletes bad ones</span></span>
                 <input type="checkbox" role="switch" data-setting="image_moderation_enabled">
               </label>
               <span class="field-error" data-for="image_moderation_enabled"></span>
@@ -558,6 +586,179 @@
             </form>
           </section>
         </div>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Before Gemini</h2>
+            <p class="detail">Free checks that settle a message without asking Gemini.</p>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Skip harmless messages</span><span class="detail">Emoji, numbers, commands and replies like ok or gg</span></span>
+                <input type="checkbox" role="switch" data-setting="safe_pass_enabled">
+              </label>
+              <span class="field-error" data-for="safe_pass_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Scam links</span><span class="detail">Deletes fake Nitro sites and IP loggers</span></span>
+                <input type="checkbox" role="switch" data-setting="scam_links_enabled">
+              </label>
+              <span class="field-error" data-for="scam_links_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Other servers' invites</span><span class="detail">Deletes them unless the poster has Manage Server</span></span>
+                <input type="checkbox" role="switch" data-setting="block_invites">
+              </label>
+              <span class="field-error" data-for="block_invites"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Glitch text</span><span class="detail">Deletes walls of Zalgo and times the poster out</span></span>
+                <input type="checkbox" role="switch" data-setting="zalgo_enabled">
+              </label>
+              <span class="field-error" data-for="zalgo_enabled"></span>
+            </li>
+            </ul>
+            <form class="limits guild-form" novalidate>
+              <label class="field">
+                <span>Blocked words (one per line, caught through leetspeak like b4dw0rd)</span>
+                <textarea name="blocked_words" rows="4" spellcheck="false"></textarea>
+                <span class="field-error" data-for="blocked_words"></span>
+              </label>
+              <div class="field-pair">
+              <label class="field">
+                <span>Most pings in one message (0 is no limit)</span>
+                <input name="mass_mention_limit" type="number" min="0" max="50" step="1">
+                <span class="field-error" data-for="mass_mention_limit"></span>
+              </label>
+              <label class="field">
+                <span>Timeout for mass pings and glitch text (seconds)</span>
+                <input name="trap_timeout_seconds" type="number" min="0" max="3600" step="1">
+                <span class="field-error" data-for="trap_timeout_seconds"></span>
+              </label>
+              <label class="field">
+                <span>No links from accounts younger than (days, 0 is off)</span>
+                <input name="new_account_link_days" type="number" min="0" max="365" step="1">
+                <span class="field-error" data-for="new_account_link_days"></span>
+              </label>
+              </div>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
+          </section>
+
+          <section class="card">
+            <h2>Punishments</h2>
+            <p class="detail">When a message is deleted: the first time in 24 hours the member gets a warning DM, the second a 10 minute timeout, the third a 24 hour timeout and a mod alert. Admins are never timed out.</p>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Punish automatically</span><span class="detail">Off means deletions only</span></span>
+                <input type="checkbox" role="switch" data-setting="auto_punish_enabled">
+              </label>
+              <span class="field-error" data-for="auto_punish_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Check edits</span><span class="detail">Edited messages are checked again</span></span>
+                <input type="checkbox" role="switch" data-setting="check_edits">
+              </label>
+              <span class="field-error" data-for="check_edits"></span>
+            </li>
+            </ul>
+            <form class="limits guild-form" novalidate>
+              <div class="field-pair">
+              <label class="field">
+                <span>Rowdiness score that goes straight to 24 hours (0 is off)</span>
+                <input name="punish_rowdy_score" type="number" min="0" max="100000" step="1">
+                <span class="field-error" data-for="punish_rowdy_score"></span>
+              </label>
+              <label class="field">
+                <span>Earlier messages Gemini reads for context</span>
+                <input name="context_messages" type="number" min="0" max="5" step="1">
+                <span class="field-error" data-for="context_messages"></span>
+              </label>
+              </div>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
+          </section>
+        </div>
+
+        <div class="two-columns">
+          <section class="card">
+            <h2>Skip Gemini for</h2>
+            <p class="detail">Trusted roles and channels where anything goes. The checks above still apply. Hold Ctrl to pick more than one.</p>
+            <div class="limits">
+              <div class="field-pair">
+                <label class="field">
+                  <span>Roles</span>
+                  <select id="exempt-roles" multiple size="6"></select>
+                </label>
+                <label class="field">
+                  <span>Channels</span>
+                  <select id="exempt-channels" multiple size="6"></select>
+                </label>
+              </div>
+              <p class="form-actions">
+                <button id="exempt-save" type="button" class="button button-primary">Save</button>
+                <span id="exempt-status" class="detail" role="status"></span>
+              </p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Raids</h2>
+            <p class="detail">When lots of farmed accounts join within seconds, the server is locked and they're banned. Real people joining from a shared link don't trip it.</p>
+            <p id="raid-intent-off" class="notice" hidden>Discord isn't telling the bot who joins. Turn on Server Members Intent in the Developer Portal, add MEMBERS_INTENT=true to .env and restart.</p>
+            <ul class="switches">
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Watch joins</span><span class="detail">Locks the server when a raid starts</span></span>
+                <input type="checkbox" role="switch" data-setting="join_raid_enabled">
+              </label>
+              <span class="field-error" data-for="join_raid_enabled"></span>
+            </li>
+            <li>
+              <label class="switch-row">
+                <span><span class="switch-label">Ban raid accounts</span><span class="detail">Off means they're only listed in the mod log</span></span>
+                <input type="checkbox" role="switch" data-setting="raid_auto_ban">
+              </label>
+              <span class="field-error" data-for="raid_auto_ban"></span>
+            </li>
+            </ul>
+            <form class="limits guild-form" novalidate>
+              <div class="field-pair">
+              <label class="field">
+                <span>Joins that make a raid</span>
+                <input name="join_raid_count" type="number" min="3" max="100" step="1">
+                <span class="field-error" data-for="join_raid_count"></span>
+              </label>
+              <label class="field">
+                <span>Within (seconds)</span>
+                <input name="join_raid_seconds" type="number" min="5" max="300" step="1">
+                <span class="field-error" data-for="join_raid_seconds"></span>
+              </label>
+              </div>
+              <p class="form-actions">
+                <button type="submit" class="button button-primary">Save</button>
+                <span class="detail form-status" role="status"></span>
+              </p>
+            </form>
+          </section>
+        </div>
+
+        <section class="card">
+          <h2>Banned in raids</h2>
+          <ul id="raid-batches" class="cases"></ul>
+          <p id="raid-batches-empty" class="detail">No raids yet.</p>
+        </section>
 
         <div class="two-columns">
           <section class="card">

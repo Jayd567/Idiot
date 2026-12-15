@@ -27,6 +27,9 @@ window.Moderation = (() => {
 
   let post = null;
   let currentGuild = null;
+  let exemptFor = null;
+  // Kept here so the list redrawing on the next poll doesn't wipe it.
+  const unbanErrors = new Map();
   const charts = {};
 
   function text(tag, className, value) {
@@ -121,6 +124,112 @@ window.Moderation = (() => {
     status.textContent = `${verb} ${data.changed} channels` + (data.failed ? `, failed on ${data.failed}` : "");
   }
 
+  // Exemptions
+
+  function fillExempt(select, options, chosen) {
+    const picked = new Set(chosen);
+    // Saved IDs whose role or channel is gone still show, so saving doesn't drop them silently.
+    const known = new Set(options.map((o) => o.id));
+    const missing = chosen.filter((id) => !known.has(id)).map((id) => ({ id, name: `${id} (deleted)` }));
+    select.replaceChildren(...[...options, ...missing].map((o) => {
+      const option = new Option(o.name, o.id);
+      option.selected = picked.has(o.id);
+      return option;
+    }));
+  }
+
+  function showExempt(data, guildId) {
+    if (exemptFor === guildId) return;
+    fillExempt($("exempt-roles"), data.roles, data.exempt.role_ids);
+    fillExempt($("exempt-channels"), data.channels.map((c) => ({ id: c.id, name: `#${c.name}` })), data.exempt.channel_ids);
+    $("exempt-status").textContent = "";
+    exemptFor = guildId;
+  }
+
+  async function saveExempt() {
+    const picked = (select) => [...select.selectedOptions].map((o) => o.value);
+    const status = $("exempt-status");
+    status.textContent = "Saving";
+    const { ok, data } = await post("/api/guild-settings", {
+      guild: currentGuild,
+      values: { exempt_role_ids: picked($("exempt-roles")), exempt_channel_ids: picked($("exempt-channels")) },
+    });
+    status.textContent = ok ? "Saved" : data.error || Object.values(data.errors || {})[0] || "Couldn't save";
+  }
+
+  // Raids
+
+  function unbanButton(label, batch, userIds, error) {
+    const button = text("button", "button", label);
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      if (!confirm(`Unban ${userIds.length === 1 ? "this account" : `${userIds.length} accounts`}?`)) return;
+      button.disabled = true;
+      const { ok, data } = await post("/api/moderation/raid-unban", { guild: currentGuild, batch_id: batch.id, user_ids: userIds });
+      if (!ok) {
+        error.textContent = data.error || "Couldn't unban";
+        button.disabled = false;
+        return;
+      }
+      unbanErrors.set(batch.id, data.failed ? `Couldn't unban ${data.failed}. The bot may be missing Ban Members.` : "");
+      button.closest("#raid-batches > li").replaceWith(batchRow(data.batch));
+    });
+    return button;
+  }
+
+  function batchRow(batch) {
+    const row = document.createElement("li");
+    const unbanned = new Set(batch.unbanned);
+    const still = batch.users.filter((u) => !unbanned.has(u.id));
+    const error = text("span", "field-error", unbanErrors.get(batch.id) || "");
+
+    const head = document.createElement("p");
+    head.className = "case-head";
+    head.append(text("span", "case-action action-delete", `Banned ${batch.users.length}`));
+    if (unbanned.size) head.append(text("span", "detail", `${unbanned.size} unbanned since`));
+    head.append(text("span", "detail case-time", new Date(batch.at * 1000).toLocaleString(undefined, TIME_FORMAT)));
+    row.append(head);
+
+    const details = document.createElement("details");
+    details.append(text("summary", "", "Accounts"));
+    const list = document.createElement("ul");
+    list.className = "cases";
+    for (const user of batch.users) {
+      const item = document.createElement("li");
+      const line = document.createElement("p");
+      line.className = "form-actions";
+      line.append(text("span", "", user.name), text("span", "detail", user.id));
+      if (unbanned.has(user.id)) {
+        line.append(text("span", "detail", "Unbanned"));
+      } else {
+        line.append(unbanButton("Unban", batch, [user.id], error));
+      }
+      item.append(line);
+      list.append(item);
+    }
+    details.append(list);
+    row.append(details);
+
+    if (still.length > 1) {
+      const actions = document.createElement("p");
+      actions.className = "form-actions";
+      actions.append(unbanButton("Unban all", batch, still.map((u) => u.id), error), error);
+      row.append(actions);
+    } else {
+      row.append(error);
+    }
+    return row;
+  }
+
+  function showRaid(raid) {
+    $("raid-intent-off").hidden = raid.watching_joins;
+    if (document.querySelector("#raid-batches details[open]")) return;
+    const batches = raid.batches || [];
+    $("raid-batches").replaceChildren(...batches.map(batchRow));
+    $("raid-batches-empty").hidden = batches.length > 0;
+    $("raid-batches-empty").textContent = raid.batches === null ? "Raid history needs Redis." : "No raids yet.";
+  }
+
   // Cases
 
   function feedbackButton(label, decisionId, outcome, error) {
@@ -142,7 +251,9 @@ window.Moderation = (() => {
 
     const head = document.createElement("p");
     head.className = "case-head";
+    if (c.case) head.append(text("span", "detail", `#${c.case}`));
     head.append(text("span", `case-action action-${c.action}`, ACTIONS[c.action] || c.action));
+    if (c.edited) head.append(text("span", "detail", "edited"));
     if (typeof c.confidence === "number") head.append(text("span", "detail", `${Math.round(c.confidence)}%`));
     const where = c.channel_name ? ` in #${c.channel_name}` : "";
     head.append(text("span", "", `${c.author_name || "Someone"}${where}`));
@@ -152,6 +263,7 @@ window.Moderation = (() => {
     row.append(head);
 
     if (c.content) row.append(text("p", "case-content", c.content));
+    if (c.punishment) row.append(text("p", "detail", c.punishment));
 
     if (c.reasoning) {
       const details = document.createElement("details");
@@ -189,6 +301,7 @@ window.Moderation = (() => {
       $("log-channel").addEventListener("change", saveLogChannel);
       $("lock").addEventListener("click", () => setLocked("lock"));
       $("unlock").addEventListener("click", () => setLocked("unlock"));
+      $("exempt-save").addEventListener("click", saveExempt);
     },
 
     show(data, stats, guildId) {
@@ -197,6 +310,8 @@ window.Moderation = (() => {
       showLogChannel(data.log_channel, data.channels);
       showLockdown(data.lockdown);
       showCases(data.cases);
+      showExempt(data, guildId);
+      showRaid(data.raid);
     },
 
     caseRow,

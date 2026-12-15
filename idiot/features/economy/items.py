@@ -81,6 +81,29 @@ MICROCHIP = "microchip"
 DOG_TREATS = "dog_treats"
 CAT_TREATS = "cat_treats"
 
+# Factory materials and goods (see features/factory/). Never sold in /shop:
+# materials only come from /dig, /farm and /hunt, crates only from factories.
+SCRAP_METAL = "scrap_metal"
+TIMBER = "timber"
+LEATHER = "leather"
+CRATE_TIERS = {1: "crate_1", 2: "crate_2", 3: "crate_3"}
+
+# Fishing (see features/fishing/). Bait is bought in packs with /tacklebox.
+FISHING_ROD = "fishing_rod"
+BAIT_WORMS = "bait_worms"
+BAIT_MINNOWS = "bait_minnows"
+BAIT_FLIES = "bait_flies"
+BAIT_SHRIMP = "bait_shrimp"
+BAIT_SQUID = "bait_squid"
+BAIT_LURES = "bait_lures"
+HOOK_SMALL = "hook_small"
+HOOK_MEDIUM = "hook_medium"
+HOOK_LARGE = "hook_large"
+HOOK_CIRCLE = "hook_circle"
+BOBBER_FLOAT = "bobber_float"
+BOBBER_SLIP = "bobber_slip"
+BOBBER_SINKER = "bobber_sinker"
+
 
 @dataclass(frozen=True)
 class Item:
@@ -90,6 +113,7 @@ class Item:
     description: str
     price: int
     category: str = CATEGORY_GENERAL
+    buyable: bool = True
 
 
 _CATALOG = [
@@ -107,6 +131,11 @@ _CATALOG = [
         FARMING_HOE, "Farming Hoe", "🌾",
         "Never consumed -- own one and /farm is open to you.",
         1_200,
+    ),
+    Item(
+        FISHING_ROD, "Fishing Rod", "🎣",
+        "Never consumed -- own one and /fish is open to you. Each cast uses one bait.",
+        1_000,
     ),
     Item(
         WALLET_SAVER, "WalletSaver", "🛡️",
@@ -216,6 +245,28 @@ _CATALOG = [
         "carry over to a future pet if you ever release this one.",
         2_500, category=CATEGORY_PET,
     ),
+
+    Item(SCRAP_METAL, "Scrap Metal", "🔩", "Found with /dig. Builds and repairs factories.", 0, buyable=False),
+    Item(TIMBER, "Timber", "🪵", "Found with /farm. Builds factories.", 0, buyable=False),
+    Item(LEATHER, "Leather", "🟫", "Found with /hunt. Builds factories.", 0, buyable=False),
+    Item(BAIT_WORMS, "Worms", "🪱", "Bait for /fish, one per cast. Buy packs with /tacklebox buy.", 6, buyable=False),
+    Item(BAIT_MINNOWS, "Minnows", "🐟", "Bait for fish that hunt smaller fish.", 6, buyable=False),
+    Item(BAIT_FLIES, "Flies", "🪰", "Bait for fish that take insects.", 6, buyable=False),
+    Item(BAIT_SHRIMP, "Shrimp", "🦐", "Bait for fish that eat crustaceans and plankton.", 6, buyable=False),
+    Item(BAIT_SQUID, "Squid", "🦑", "Bait for fish that hunt squid.", 6, buyable=False),
+    Item(BAIT_LURES, "Lures", "🎏", "Bait for big predators.", 6, buyable=False),
+    Item(HOOK_SMALL, "Small Hook", "🪝", "For fish under half a kilo. Bought once with /tacklebox buy.", 150, buyable=False),
+    Item(HOOK_MEDIUM, "Medium Hook", "🪝", "For fish up to 5 kg. Bought once with /tacklebox buy.", 250, buyable=False),
+    Item(HOOK_LARGE, "Large Hook", "🪝", "For fish up to 50 kg. Bought once with /tacklebox buy.", 400, buyable=False),
+    Item(HOOK_CIRCLE, "Circle Hook", "🪝", "For the really big ones. Bought once with /tacklebox buy.", 600, buyable=False),
+    Item(BOBBER_FLOAT, "Float", "🔴", "Keeps the bait near the surface.", 150, buyable=False),
+    Item(BOBBER_SLIP, "Slip Bobber", "🟠", "Holds the bait at mid depth.", 300, buyable=False),
+    Item(BOBBER_SINKER, "Sinker", "⚫", "Takes the bait to the bottom.", 300, buyable=False),
+
+    # The price is what a crate sells for at a calm market (factory/shifts.py's TIER_VALUE).
+    Item(CRATE_TIERS[1], "Crate ★", "📦", "Made in a factory. Sell with /factory sell.", 7, buyable=False),
+    Item(CRATE_TIERS[2], "Crate ★★", "📦", "Made in a factory. Sell with /factory sell.", 10, buyable=False),
+    Item(CRATE_TIERS[3], "Crate ★★★", "📦", "Made in a factory. Sell with /factory sell.", 13, buyable=False),
 ]
 
 ITEMS: dict[str, Item] = {item.id: item for item in _CATALOG}
@@ -228,7 +279,7 @@ def get_item(item_id: str) -> Item | None:
 def format_catalog(category: str | None = None) -> str:
     """All items by default; pass category=CATEGORY_PET (etc.) to filter
     down to just one grouping -- see /pet shop's use of this."""
-    items = [i for i in ITEMS.values() if category is None or i.category == category]
+    items = [i for i in ITEMS.values() if i.buyable and (category is None or i.category == category)]
     return "\n".join(
         f"{item.emoji} **{item.name}** (`{item.id}`) — **{item.price:,}** coins\n{item.description}"
         for item in items

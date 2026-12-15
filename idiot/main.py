@@ -29,6 +29,8 @@ FEATURES = (
     "idiot.features.restaurant.commands",
     "idiot.features.pets.commands",
     "idiot.features.activities.commands",
+    "idiot.features.factory.commands",
+    "idiot.features.fishing.commands",
     "idiot.moderation.commands",
 )
 
@@ -80,6 +82,11 @@ def _register_moderation_buttons() -> None:
         client.add_dynamic_items(*engine.MOD_ACTION_DYNAMIC_ITEMS)
     except Exception:
         log.exception("Failed to register moderation buttons")
+    try:
+        from idiot.features.fishing.views import ReportButton
+        client.add_dynamic_items(ReportButton)
+    except Exception:
+        log.exception("Failed to register the bottle Report button")
 
 
 @client.event
@@ -98,6 +105,18 @@ async def on_tree_error(interaction: discord.Interaction, error: app_commands.Ap
     if isinstance(error, app_commands.CommandNotFound):
         return
     log.exception("Unhandled app command error", exc_info=error)
+
+
+@client.event
+async def on_message_edit(before: discord.Message, after: discord.Message) -> None:
+    from idiot.moderation import engine
+    engine.hook_on_edit(client, before, after)
+
+
+@client.event
+async def on_member_join(member: discord.Member) -> None:
+    from idiot.moderation import joins
+    await joins.on_member_join(client, member)
 
 
 client.event(on_message)
