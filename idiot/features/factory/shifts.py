@@ -53,33 +53,34 @@ SHIFTS = {
 TIER_VALUE = {tier: get_item(item_id).price for tier, item_id in CRATE_TIERS.items()}
 
 
-def upgrade_cost(current: str) -> tuple[str, int, dict] | None:
+def upgrade_cost(current: str, coins_mult: float = 1.0) -> tuple[str, int, dict] | None:
     """The next size up, the coins to get there and the materials it needs."""
     index = _BY_RANK.index(current)
     if index + 1 >= len(_BY_RANK):
         return None
     following = _BY_RANK[index + 1]
-    return following, SIZES[following].price - SIZES[current].price, dict(SIZES[following].materials)
+    coins = round((SIZES[following].price - SIZES[current].price) * coins_mult)
+    return following, coins, dict(SIZES[following].materials)
 
 
-def shift_cost(workers: int, hours: int, scalar: float) -> int:
+def shift_cost(workers: int, hours: int, scalar: float, wages: float = 1.0, supplies: float = 1.0) -> int:
     kind = SHIFTS[hours]
-    return round(workers * hours * (kind.wage + kind.supplies) * scalar)
+    return round(workers * hours * (kind.wage * wages + kind.supplies * supplies) * scalar)
 
 
 def tier_for(hours: int, tiredness: int) -> int:
     return max(1, SHIFTS[hours].base_tier - tiredness)
 
 
-def rested(tiredness: int, idle_seconds: float) -> int:
-    return max(0, tiredness - int(max(0.0, idle_seconds) // REST_SECONDS))
+def rested(tiredness: int, idle_seconds: float, rest: float = 1.0) -> int:
+    return max(0, tiredness - int(max(0.0, idle_seconds) // (REST_SECONDS * rest)))
 
 
-def roll_breakdown(hours: int, tiredness: int, rng: random.Random = random) -> float | None:
+def roll_breakdown(hours: int, tiredness: int, rng: random.Random = random, chance: float = 1.0) -> float | None:
     """Seconds into the shift when it breaks, or None if it runs clean."""
     for hour in range(1, hours + 1):
-        chance = (0.03 if hour <= 4 else 0.07) + 0.02 * tiredness
-        if rng.random() < chance:
+        odds = ((0.03 if hour <= 4 else 0.07) + 0.02 * tiredness) * chance
+        if rng.random() < odds:
             return (hour - 1) * HOUR + rng.uniform(0, HOUR)
     return None
 

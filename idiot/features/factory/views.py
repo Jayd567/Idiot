@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 import discord
 
 from . import market, monopoly, shifts
+from .modifiers import Modifier, describe
 from .store import Progress, Refused, Works
 
 BAR_CELLS = 10
@@ -56,9 +57,12 @@ def works_lines(works: Works, progress: Progress, factor: float, repair_cost: in
 
 
 def status_embed(title: str, subtitle: str, works: Works, progress: Progress, factor: float, now: float,
-                 repair_cost: int | None = None) -> discord.Embed:
-    """`subtitle` is e.g. "Medium", shown before the state on the first line."""
+                 repair_cost: int | None = None, modifiers: list[str] | None = None) -> discord.Embed:
+    """`subtitle` is e.g. "Medium", shown before the state on the first line.
+    `modifiers` are equipped names, with None for an empty slot."""
     headline, *rows = works_lines(works, progress, factor, repair_cost, now)
+    if modifiers is not None:
+        rows.append(f"Modifiers  {', '.join(name or '—' for name in modifiers)}")
     embed = discord.Embed(title=title, color=discord.Color.dark_teal())
     embed.description = f"{subtitle}  ·  {headline}\n```\n" + "\n".join(rows) + "\n```"
     return embed
@@ -161,3 +165,82 @@ class InviteView(discord.ui.View):
                 await self.message.edit(content="This invite expired.", view=self)
             except discord.HTTPException:
                 pass
+
+
+# --- Modifiers ----------------------------------------------------------------
+
+MODS_PER_PAGE = 15
+
+
+def mod_line(mod: Modifier, capped: bool = False) -> str:
+    note = " (capped)" if capped else ""
+    return f"**{mod.name}** · {mod.rarity.title()} · {describe(mod)}{note}"
+
+
+def mods_embed(title: str, equipped: list[Modifier | None], capped: set[str], collected: list[Modifier],
+               total: int, page: int) -> discord.Embed:
+    pages = max(1, -(-len(collected) // MODS_PER_PAGE))
+    page = min(max(1, page), pages)
+    lines = ["**Equipped**"]
+    for slot, mod in enumerate(equipped, start=1):
+        lines.append(f"{slot}. {mod_line(mod, mod.lever in capped)}" if mod else f"{slot}. —")
+    lines.append(f"\n**Collection** ({len(collected)} / {total})")
+    shown = collected[(page - 1) * MODS_PER_PAGE: page * MODS_PER_PAGE]
+    lines += [mod_line(mod) for mod in shown] or ["Nothing yet. Production milestones unlock new ones."]
+    embed = discord.Embed(title=title, description="\n".join(lines), color=discord.Color.dark_teal())
+    embed.set_footer(text=f"Page {page} of {pages} · Change them between shifts with /factory equip")
+    return embed
+
+
+class OfferView(discord.ui.View):
+    """Pick one of three modifiers after a milestone. Ignoring it is fine:
+    the offer waits for next time."""
+
+    def __init__(self, owner_id: int, offer: list[Modifier], pick: Callable[[str], Awaitable[Modifier]]):
+        super().__init__(timeout=300)
+        self.owner_id = owner_id
+        self.pick = pick
+        self.message: discord.Message | None = None
+        for mod in offer:
+            button = discord.ui.Button(label=f"{mod.name} · {mod.rarity.title()}", style=discord.ButtonStyle.primary,
+                                       custom_id=f"factory-offer:{mod.id}")
+            button.callback = self._picker(mod.id)
+            self.add_item(button)
+
+    def _picker(self, mod_id: str):
+        async def callback(interaction: discord.Interaction):
+            try:
+                mod = await self.pick(mod_id)
+            except Refused as refused:
+                await interaction.response.send_message(str(refused), ephemeral=True)
+                return
+            self._close()
+            await interaction.response.edit_message(
+                content=f"Added **{mod.name}** to your collection. Equip it with /factory equip.", view=self
+            )
+        return callback
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id == self.owner_id:
+            return True
+        await interaction.response.send_message("That's not your milestone.", ephemeral=True)
+        return False
+
+    def _close(self) -> None:
+        for child in self.children:
+            child.disabled = True
+        self.stop()
+
+    async def on_timeout(self) -> None:
+        self._close()
+        if self.message is not None:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
+
+def offer_text(lifetime: int, offer: list[Modifier]) -> str:
+    lines = [f"📈 Milestone: {lifetime:,} crates. Pick one:"]
+    lines += [f"• {mod_line(mod)}" for mod in offer]
+    return "\n".join(lines)

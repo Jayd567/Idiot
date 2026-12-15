@@ -8,14 +8,16 @@ Monopolies (monopoly.py) run shifts the same way, so the shift helpers
 below take any record with the `Works` fields, not just a Factory.
 """
 import json
+import math
 import random
 from dataclasses import asdict, dataclass, field
 
 from idiot.features.economy import atomic, inventory, treasury, wallet
 from idiot.features.economy.items import CRATE_TIERS, SCRAP_METAL
 
-from . import shifts
+from . import modifier_list, shifts
 from .config import REPAIR_FRACTION, REPAIR_MIN
+from .modifiers import Context, Effects, resolve
 
 
 class Refused(Exception):
@@ -33,6 +35,12 @@ class Shift:
     breakdown_at: float | None
     repaired_at: float | None = None
     paid_by: int = 0
+    # Modifier effects, fixed when the shift starts so swapping can't change it.
+    output: float = 1.0
+    quality: float = 0.0
+    repair: float = 1.0
+    tiredness_cut: int = 0
+    shifted: int = 0  # crates moved a star up or down by `quality` so far
 
     @property
     def length(self) -> float:
@@ -65,6 +73,10 @@ class Factory(Works):
     size: str = "small"
     rename_allowed: bool = False
     monopoly_id: str | None = None
+    equipped: list = field(default_factory=lambda: [None, None, None])  # modifier ids
+    lifetime_crates: int = 0
+    next_milestone: int = 250
+    milestones_hit: int = 0
 
 
 @dataclass
@@ -119,6 +131,22 @@ async def charge(redis_client, user_id: int, coins: int, what: str) -> None:
     await treasury.deposit_to_treasury(redis_client, coins)
 
 
+# --- Modifiers --------------------------------------------------------------
+
+
+def equipped_effects(factory: Factory, ctx: Context) -> Effects:
+    mods = [modifier_list.get(mod_id) for mod_id in factory.equipped if mod_id]
+    return resolve([(mod, factory.size) for mod in mods if mod], ctx)
+
+
+def shift_context(factory: Factory, workers: int, hours: int) -> tuple[Context, int]:
+    """The context a shift's modifiers are judged in, and the crew limit
+    before modifier crew (which only ever depends on factory size)."""
+    base = shifts.SIZES[factory.size].max_crew
+    crew = int(equipped_effects(factory, Context(size=factory.size)).crew)
+    return Context(hours=hours, workers=workers, max_crew=base + crew, size=factory.size), base
+
+
 # --- Shifts (shared with monopolies) --------------------------------------
 
 
@@ -127,7 +155,7 @@ def progress(works: Works, now: float, bonus: float = 1.0) -> Progress:
     if shift is None:
         return Progress("idle", 0, 0, 0.0)
     worked = shifts.worked_seconds(shift.start, shift.hours, shift.breakdown_at, shift.repaired_at, now)
-    made = shifts.crates_made(shift.workers, shift.hours, worked, bonus)
+    made = shifts.crates_made(shift.workers, shift.hours, worked, bonus * shift.output)
     ready = made - works.collected_from_shift
     if worked >= shift.length:
         return Progress("done", made, ready, 0.0)
@@ -143,10 +171,23 @@ def gather(works: Works, now: float, bonus: float = 1.0) -> None:
         return
     current = progress(works, now, bonus)
     if current.ready > 0:
-        works.stored[shift.tier] = works.stored.get(shift.tier, 0) + current.ready
+        moved, tier = 0, shift.tier
+        if shift.quality:
+            # A share of crates moves a star; counted against the whole shift so
+            # gathering often or rarely gives the same result.
+            target = math.floor(current.made * abs(shift.quality))
+            moved = min(current.ready, max(0, target - shift.shifted))
+            shift.shifted = max(shift.shifted, target)
+            tier = min(3, shift.tier + 1) if shift.quality > 0 else max(1, shift.tier - 1)
+        if tier == shift.tier:
+            moved = 0
+        works.stored[shift.tier] = works.stored.get(shift.tier, 0) + current.ready - moved
+        if moved:
+            works.stored[tier] = works.stored.get(tier, 0) + moved
         works.collected_from_shift = current.made
     if current.state == "done":
-        works.tiredness = min(shifts.MAX_TIREDNESS, works.tiredness + shifts.SHIFTS[shift.hours].tiredness_added)
+        added = max(0, shifts.SHIFTS[shift.hours].tiredness_added - shift.tiredness_cut)
+        works.tiredness = min(shifts.MAX_TIREDNESS, works.tiredness + added)
         works.last_shift_end = shift.ends_at()
         works.shift = None
         works.collected_from_shift = 0
@@ -159,9 +200,12 @@ def take_stored(works: Works) -> dict[int, int]:
 
 
 def begin_shift(works: Works, workers: int, hours: int, max_crew: int, scalar: float, now: float,
-                rng: random.Random, bonus: float = 1.0) -> int:
+                rng: random.Random, bonus: float = 1.0, effects: Effects | None = None) -> int:
     """Sets up a new shift on `works` and returns what it costs. Charge
-    before saving; on a failed charge, drop the changed record."""
+    before saving; on a failed charge, drop the changed record. `max_crew`
+    is before modifiers; `effects` adds any modifier crew."""
+    effects = effects or Effects()
+    max_crew += int(effects.crew)
     if hours not in shifts.SHIFTS:
         raise Refused("A shift is 2, 4, 6 or 8 hours.")
     if not 1 <= workers <= max_crew:
@@ -171,15 +215,19 @@ def begin_shift(works: Works, workers: int, hours: int, max_crew: int, scalar: f
         state = progress(works, now, bonus).state
         raise Refused("It's broken down. Fix it with `/factory repair` first." if state == "broken"
                       else "A shift is already running.")
-    works.tiredness = shifts.rested(works.tiredness, now - works.last_shift_end)
-    cost = shifts.shift_cost(workers, hours, scalar)
+    works.tiredness = shifts.rested(works.tiredness, now - works.last_shift_end, effects.mult("rest"))
+    cost = shifts.shift_cost(workers, hours, scalar, effects.mult("wages"), effects.mult("supplies"))
     works.shift = Shift(
         workers=workers,
         hours=hours,
         tier=shifts.tier_for(hours, works.tiredness),
         cost=cost,
         start=now,
-        breakdown_at=shifts.roll_breakdown(hours, works.tiredness, rng),
+        breakdown_at=shifts.roll_breakdown(hours, works.tiredness, rng, effects.mult("breakdowns")),
+        output=effects.mult("output"),
+        quality=effects.quality,
+        repair=effects.mult("repair"),
+        tiredness_cut=int(effects.tiredness),
     )
     works.collected_from_shift = 0
     return cost
@@ -188,7 +236,7 @@ def begin_shift(works: Works, workers: int, hours: int, max_crew: int, scalar: f
 def repair_cost(works: Works, now: float) -> int:
     if works.shift is None or progress(works, now).state != "broken":
         raise Refused("Nothing's broken.")
-    return max(REPAIR_MIN, round(works.shift.cost * REPAIR_FRACTION))
+    return max(REPAIR_MIN, round(works.shift.cost * REPAIR_FRACTION * works.shift.repair))
 
 
 def is_busy(works: Works, now: float) -> bool:
@@ -212,7 +260,8 @@ async def build(redis_client, owner_id: int, name: str, now: float) -> Factory:
 async def upgrade(redis_client, owner_id: int, now: float) -> Factory:
     async with lock(owner_id):
         factory = await _require(redis_client, owner_id)
-        step = shifts.upgrade_cost(factory.size)
+        discount = equipped_effects(factory, Context(size=factory.size)).mult("upgrade")
+        step = shifts.upgrade_cost(factory.size, discount)
         if step is None:
             raise Refused("Your factory is already Large.")
         if factory.monopoly_id or is_busy(factory, now):
@@ -241,7 +290,9 @@ async def start(redis_client, owner_id: int, workers: int, hours: int, scalar: f
         factory = await _require(redis_client, owner_id)
         if factory.monopoly_id:
             raise Refused("Your factory is part of a monopoly, so it runs as one.")
-        cost = begin_shift(factory, workers, hours, shifts.SIZES[factory.size].max_crew, scalar, now, rng)
+        ctx, base_crew = shift_context(factory, workers, hours)
+        effects = equipped_effects(factory, ctx)
+        cost = begin_shift(factory, workers, hours, base_crew, scalar, now, rng, effects=effects)
         await charge(redis_client, owner_id, cost, "this shift's wages and supplies")
         factory.shift.paid_by = owner_id
         await save(redis_client, factory)
@@ -255,6 +306,7 @@ async def collect(redis_client, owner_id: int, now: float) -> dict[int, int]:
         factory = await _require(redis_client, owner_id)
         gather(factory, now)
         crates = take_stored(factory)
+        factory.lifetime_crates += sum(crates.values())
         await save(redis_client, factory)
     for tier, count in crates.items():
         await inventory.add_item(redis_client, owner_id, CRATE_TIERS[tier], count)

@@ -15,11 +15,12 @@ from idiot.features.economy import atomic, inventory
 from idiot.features.economy.items import CRATE_TIERS, SCRAP_METAL
 from idiot.moderation.joinraid import created_at
 
-from . import market, shifts, store
+from . import collection, market, modifier_list, shifts, store
 from .config import (
     MARKET_DEPTH, MONOPOLY_BONUS, MONOPOLY_COOLDOWN_SECONDS, MONOPOLY_DEPTH_FACTOR, MONOPOLY_IDLE_SECONDS,
     MONOPOLY_MIN_ACCOUNT_DAYS, MONOPOLY_MIN_MEMBER_DAYS,
 )
+from .modifiers import Context, Effects, resolve
 from .store import Refused, Works
 
 DAY = 86400
@@ -127,6 +128,7 @@ async def merge(redis_client, a, b, name: str, guild_id: int, now: float) -> Mon
             store.gather(factory, now)
             for tier, count in store.take_stored(factory).items():
                 await inventory.add_item(redis_client, who.id, CRATE_TIERS[tier], count)
+                factory.lifetime_crates += count
             factory.monopoly_id = monopoly.id
             await store.save(redis_client, factory)
         await save(redis_client, monopoly)
@@ -134,12 +136,45 @@ async def merge(redis_client, a, b, name: str, guild_id: int, now: float) -> Mon
         return monopoly
 
 
-async def crew_limit(redis_client, monopoly: Monopoly) -> int:
+async def equipped_effects(redis_client, monopoly: Monopoly, ctx: Context) -> Effects:
+    """Both owners' equipped modifiers together (up to 6), each judged
+    against its own owner's factory size."""
+    equipped = []
+    for owner in monopoly.owners:
+        factory = await store.load(redis_client, owner)
+        if factory is None:
+            continue
+        mods = [modifier_list.get(mod_id) for mod_id in factory.equipped if mod_id]
+        equipped += [(mod, factory.size) for mod in mods if mod]
+    return resolve(equipped, ctx)
+
+
+async def _base_crew(redis_client, monopoly: Monopoly) -> int:
     total = 0
     for owner in monopoly.owners:
         factory = await store.load(redis_client, owner)
         total += shifts.SIZES[factory.size].max_crew
     return total
+
+
+async def crew_limit(redis_client, monopoly: Monopoly) -> int:
+    crew = (await equipped_effects(redis_client, monopoly, Context())).crew
+    return await _base_crew(redis_client, monopoly) + int(crew)
+
+
+async def market_depth(redis_client, monopoly: Monopoly) -> float:
+    return DEPTH * (await equipped_effects(redis_client, monopoly, Context())).mult("market")
+
+
+async def _credit(redis_client, crates: dict[int, int], mine: dict[int, int], user_id: int, partner: int) -> None:
+    """Counts handed-out crates toward each owner's milestones."""
+    own = sum(mine.values())
+    for owner, count in ((user_id, own), (partner, sum(crates.values()) - own)):
+        if count:
+            async with store.lock(owner):
+                factory = await store.load(redis_client, owner)
+                factory.lifetime_crates += count
+                await store.save(redis_client, factory)
 
 
 def shares(monopoly: Monopoly, now: float) -> dict[int, float]:
@@ -164,10 +199,12 @@ async def touch(redis_client, monopoly_id: str, user_id: int, now: float) -> Non
 async def start(redis_client, user_id: int, workers: int, hours: int, scalar: float, now: float,
                 rng: random.Random = random) -> Monopoly:
     monopoly = await _require(redis_client, user_id)
+    base = await _base_crew(redis_client, monopoly)
     limit = await crew_limit(redis_client, monopoly)
+    effects = await equipped_effects(redis_client, monopoly, Context(hours=hours, workers=workers, max_crew=limit))
     async with _lock(monopoly.id):
         monopoly = await load(redis_client, monopoly.id)
-        cost = store.begin_shift(monopoly, workers, hours, limit, scalar, now, rng, MONOPOLY_BONUS)
+        cost = store.begin_shift(monopoly, workers, hours, base, scalar, now, rng, MONOPOLY_BONUS, effects)
         await store.charge(redis_client, user_id, cost, "this shift's wages and supplies")
         monopoly.shift.paid_by = user_id
         history = monopoly.paid.setdefault(str(user_id), [])
@@ -204,6 +241,9 @@ async def collect(redis_client, user_id: int, now: float) -> tuple[dict[int, int
         await save(redis_client, monopoly)
     partner = partner_of(monopoly, user_id)
     mine = await _hand_out(redis_client, crates, user_id, partner, shares(monopoly, now)[user_id])
+    await _credit(redis_client, crates, mine, user_id, partner)
+    for owner in monopoly.owners:
+        await collection.check_milestones(redis_client, owner)
     return mine, crates
 
 
@@ -221,7 +261,7 @@ async def sell_collected(redis_client, user_id: int, guild_id: int, crates: dict
     """Sells the collector's share at the monopoly's steadier price and
     counts it toward the leaderboard."""
     monopoly = await _require(redis_client, user_id)
-    coins = await market.sell(redis_client, user_id, guild_id, crates, now, DEPTH)
+    coins = await market.sell(redis_client, user_id, guild_id, crates, now, await market_depth(redis_client, monopoly))
     if coins > 0:
         await add_sales(redis_client, monopoly, coins)
     return coins
@@ -252,7 +292,9 @@ async def leave(redis_client, user_id: int, now: float) -> None:
         store.gather(monopoly, now, MONOPOLY_BONUS)
         if monopoly.shift is not None:
             raise Refused("Wait for the shift to end (or fix the breakdown) before splitting up.")
-        await _hand_out(redis_client, store.take_stored(monopoly), user_id, partner, shares(monopoly, now)[user_id])
+        crates = store.take_stored(monopoly)
+        mine = await _hand_out(redis_client, crates, user_id, partner, shares(monopoly, now)[user_id])
+        await _credit(redis_client, crates, mine, user_id, partner)
         for owner in monopoly.owners:
             async with store.lock(owner):
                 factory = await store.load(redis_client, owner)

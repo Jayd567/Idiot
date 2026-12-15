@@ -88,6 +88,10 @@ TIMBER = "timber"
 LEATHER = "leather"
 CRATE_TIERS = {1: "crate_1", 2: "crate_2", 3: "crate_3"}
 
+# Fishing (see features/fishing/). Bait is bought in packs with /tacklebox.
+FISHING_ROD = "fishing_rod"
+BAIT_WORMS = "bait_worms"
+
 
 @dataclass(frozen=True)
 class Item:
@@ -115,6 +119,11 @@ _CATALOG = [
         FARMING_HOE, "Farming Hoe", "🌾",
         "Never consumed -- own one and /farm is open to you.",
         1_200,
+    ),
+    Item(
+        FISHING_ROD, "Fishing Rod", "🎣",
+        "Never consumed -- own one and /fish is open to you. Each cast uses one bait.",
+        1_000,
     ),
     Item(
         WALLET_SAVER, "WalletSaver", "🛡️",
@@ -228,6 +237,8 @@ _CATALOG = [
     Item(SCRAP_METAL, "Scrap Metal", "🔩", "Found with /dig. Builds and repairs factories.", 0, buyable=False),
     Item(TIMBER, "Timber", "🪵", "Found with /farm. Builds factories.", 0, buyable=False),
     Item(LEATHER, "Leather", "🟫", "Found with /hunt. Builds factories.", 0, buyable=False),
+    Item(BAIT_WORMS, "Worms", "🪱", "Bait for /fish, one per cast. Buy packs with /tacklebox buy.", 6, buyable=False),
+
     # The price is what a crate sells for at a calm market (factory/shifts.py's TIER_VALUE).
     Item(CRATE_TIERS[1], "Crate ★", "📦", "Made in a factory. Sell with /factory sell.", 7, buyable=False),
     Item(CRATE_TIERS[2], "Crate ★★", "📦", "Made in a factory. Sell with /factory sell.", 10, buyable=False),
