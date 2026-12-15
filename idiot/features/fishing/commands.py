@@ -1,4 +1,4 @@
-"""/fish, /keepnet, /fishopedia, /tacklebox, /showcase and /trophies."""
+"""/fish, /keepnet, /fishopedia, /tacklebox, /showcase, /trophies and /fishtop."""
 import time
 import unicodedata
 
@@ -6,17 +6,18 @@ import discord
 from discord import app_commands
 
 from idiot import settings
+from idiot.config import MEMBERS_INTENT
 from idiot.features.economy import atomic as economy_atomic
 from idiot.features.economy import inventory
 from idiot.features.economy.items import get_item
 
-from . import data, rules, store, trophies
+from . import boards, data, rules, store, trophies
 from .store import BAIT_PACKS, Refused
-from .views import (BottleView, CatchView, KeepnetView, ReportButton, bottle_embed, card_embed, catch_embed,
+from .views import (BottleView, CatchView, KeepnetView, ReportButton, board_embed, bottle_embed, card_embed, catch_embed,
                     progress_embed, showcase_embed, tackle_text, trophy_list_embed, trophy_pages, unlock_lines,
                     weight_text, with_unlocks)
 
-_WATERS = [app_commands.Choice(name="Freshwater", value="fresh"), app_commands.Choice(name="Saltwater", value="salt")]
+_WATERS = [app_commands.Choice(name=label, value=water) for water, (label, _) in data.WATERS.items()]
 _TACKLE_ITEMS = [
     app_commands.Choice(name=f"{get_item(item_id).name} ({get_item(item_id).price:,} coins)", value=item_id)
     for item_id in (*rules.HOOK_ITEMS.values(), *rules.BOBBER_ITEMS.values())
@@ -72,6 +73,10 @@ async def fish_cmd(interaction: discord.Interaction, water: app_commands.Choice[
         return
     embed = with_unlocks(catch_embed(result, bait_left, _seasonal_biting(water.value, result.season), bait),
                          result.trophies)
+    if result.new_waters:
+        opened = "\n".join(f"🗺️ New water unlocked: {data.WATERS[w][0]}! Try /fish water:{data.WATERS[w][0]}."
+                           for w in result.new_waters)
+        embed.description = f"{embed.description}\n{opened}"
     if result.catch is None:
         await interaction.followup.send(embed=embed)
         return
@@ -191,6 +196,7 @@ class TackleboxGroup(app_commands.Group):
         except Refused as refused:
             await interaction.followup.send(str(refused))
             return
+        await boards.refresh(redis_client, interaction.guild.id, interaction.user.id)
         on_line = await store.tackle(redis_client, interaction.user.id)
         await interaction.followup.send(f"{text}\nOn the line: **{tackle_text(on_line)}**")
 
@@ -230,7 +236,9 @@ async def showcase_cmd(interaction: discord.Interaction, user: discord.User | No
     progress = await store.snapshot(redis_client, who.id)
     found = [fid for fid in progress.dex if fid in data.FISH]
     golden = sum(1 for fid in found if progress.dex[fid]["golden"])
-    await interaction.followup.send(embed=showcase_embed(who.display_name, shelf, len(earned), len(found), golden))
+    buddies = await store.buddies(redis_client, who.id)
+    await interaction.followup.send(embed=showcase_embed(who.display_name, shelf, len(earned), len(found), golden,
+                                                         buddies))
 
 
 async def _earned_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
@@ -303,6 +311,43 @@ class TrophiesGroup(app_commands.Group):
 
 _trophies_group = TrophiesGroup()
 
+_BOARD_CHOICES = [app_commands.Choice(name=label, value=board) for board, (label, _) in boards.BOARDS.items()]
+_BOARD_SHOWN = 10
+
+
+@app_commands.command(name="fishtop", description="This server's best fishers")
+@app_commands.describe(board="What to rank by")
+@app_commands.choices(board=_BOARD_CHOICES)
+async def fishtop_cmd(interaction: discord.Interaction, board: app_commands.Choice[str] | None = None):
+    redis_client = await _open(interaction)
+    if redis_client is None:
+        return
+    board_id = board.value if board else "species"
+    guild = interaction.guild
+    rows = []
+    for user_id, score in await boards.top(redis_client, guild.id, board_id, limit=_BOARD_SHOWN * 5):
+        if MEMBERS_INTENT and guild.get_member(user_id) is None:
+            await boards.drop(redis_client, guild.id, user_id)  # left the server
+            continue
+        if len(rows) < _BOARD_SHOWN:
+            rows.append((len(rows) + 1, f"<@{user_id}> — {await _board_score(redis_client, board_id, user_id, score)}"))
+    if not rows:
+        await interaction.followup.send("Nobody here has fished yet. Be the first with `/fish`.")
+        return
+    place, size = await boards.rank(redis_client, guild.id, board_id, interaction.user.id)
+    you = f"You're #{place} of {size}" if place else "You're not on this board yet. Go /fish."
+    await interaction.followup.send(embed=board_embed(board_id, rows, you),
+                                    allowed_mentions=discord.AllowedMentions.none())
+
+
+async def _board_score(redis_client, board_id: str, user_id: int, score: float) -> str:
+    if board_id != "heaviest":
+        return f"**{int(score):,}**"
+    progress = await store.snapshot(redis_client, user_id)
+    heaviest = max(progress.dex, key=lambda fid: progress.dex[fid]["record_kg"], default=None)
+    name = data.FISH[heaviest].name if heaviest in data.FISH else "a fish"
+    return f"**{weight_text(score)}** {name}"
+
 
 def register(tree: app_commands.CommandTree) -> None:
     tree.add_command(fish_cmd)
@@ -311,3 +356,4 @@ def register(tree: app_commands.CommandTree) -> None:
     tree.add_command(_tacklebox_group)
     tree.add_command(showcase_cmd)
     tree.add_command(_trophies_group)
+    tree.add_command(fishtop_cmd)
