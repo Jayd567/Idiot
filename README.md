@@ -9,7 +9,9 @@ A Discord bot that roasts your server, joins your calls, runs a fake economy, an
 
 ## Quick start
 
-You need Python 3.10+, Node.js 22.12+, FFmpeg, Redis, and Git. In the [Discord developer portal](https://discord.com/developers/applications), turn on the **Message Content** intent for your bot.
+**On Windows, run `onboarding.bat`.** It installs anything missing (asking first), asks for your keys and fills in both `.env` files, then offers to start the bot. Run it again any time to change an answer.
+
+To set it up by hand instead, you need Python 3.10+, Node.js 22.12+, FFmpeg, Redis, and Git. In the [Discord developer portal](https://discord.com/developers/applications), turn on the **Message Content** intent for your bot.
 
 ```sh
 pip install -r requirements.txt

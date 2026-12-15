@@ -10,7 +10,7 @@ powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $
 powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -like '*idiot-voice*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
 
 echo Starting Redis (WSL)...
-wsl sudo service redis-server start
+wsl -u root service redis-server start
 wsl redis-cli ping
 REM WSL shuts down when idle and takes Redis with it. This window keeps it awake.
 start "Idiot - WSL keepalive (Redis)" /min wsl -e sleep infinity
