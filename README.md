@@ -78,7 +78,7 @@ The Servers page lists every server Idiot is in, with totals across all of them.
 | Items | `/shop` `/inventory` `/use` `/sell` `/buy` `/listings` `/cancel` |
 | Activities | `/hunt` `/dig` `/farm` |
 | Factories | `/factory` `/monopoly` `/monopolies` |
-| Fishing | `/fish` `/keepnet` `/fishopedia` `/tacklebox` |
+| Fishing | `/fish` `/keepnet` `/fishopedia` `/tacklebox` `/showcase` `/trophies` `/fishtop` |
 | Gambling | `/coinflip` `/slots` `/roulette` `/blackjack` `/scratch` `/horserace` |
 | Games | `/minesweeper` `/sokoban` `/memory` `/trivia` `/simon` `/wordle` |
 | Investing | `/crypto` `/meme` `/launchpad` |
@@ -97,7 +97,9 @@ As a factory makes more crates over its lifetime it hits milestones, and each on
 
 ### Fishing
 
-Buy a Fishing Rod in `/shop` and some bait with `/tacklebox buy`, then `/fish` in fresh or salt water every 10 seconds. Each cast uses one bait. Every catch is a real fish with a random size and weight; rarer and bigger fish sell for more, and about one catch in 10,000 is golden. Some fish only bite in certain seasons, which follow the real calendar (set the server's hemisphere on the dashboard).
+Buy a Fishing Rod in `/shop` and some bait with `/tacklebox buy`, then `/fish` every 10 seconds. Each cast uses one bait. Every catch is a real fish with a random size and weight; rarer and bigger fish sell for more, and about one catch in 10,000 is golden. Some fish only bite in certain seasons, which follow the real calendar (set the server's hemisphere on the dashboard).
+
+You start fishing in Rivers & lakes and on the Coast. More waters open as your Fish O' Pedia grows: Tropical rivers at 25 species, Coral reef at 50, Open ocean at 100 and the Deep sea at 200, each with fish that only live there. Where each fish lives comes from where GBIF's records place it (depth and latitude) and what its Wikipedia article says.
 
 Tackle changes what bites. A line has a hook (Small, Medium, Large or Circle), a bobber (Float, Slip, Sinker, or none) and a bait (Worms, Minnows, Flies, Shrimp, Squid or Lures). Hooks and bobbers are bought once with `/tacklebox buy`; bait comes in packs. Each fish has a best setup, taken from what its Wikipedia article says it eats and where it lives: match all three and it's three times as likely to bite, two and it's half again as likely. `/tacklebox view` shows your line and `/tacklebox equip` changes it.
 
@@ -105,7 +107,9 @@ Now and then a cast brings up a bottle instead of a fish. Some hold a note anoth
 
 Every new species goes in your Fish O' Pedia. `/fishopedia fish:<name>` shows its card once you've caught it, with your personal record weight and its best tackle. Fish you haven't caught yet show which bait they like.
 
-Fishing has 50 trophies, from your first catch to the full Fish O' Pedia, each Bronze, Silver, Gold or Platinum. They unlock as you fish (progress from before they existed counts too) and show up on the result that earned them. `/trophies list` shows them all and how close you are, `/trophies pin` puts up to five on your shelf, and `/showcase` (or `/showcase @someone`) shows it off.
+Very rarely a fishing buddy comes up with your catch: Jerry The Fish (1 in 10,000) or Golden Jerry The Fish (1 in 100,000). Once found he stays with you for good. With Jerry, species you haven't caught yet bite twice as often within their rarity; Golden Jerry does that and doubles your golden fish chance too.
+
+Fishing has 50 trophies, from your first catch to the full Fish O' Pedia, each Bronze, Silver, Gold or Platinum. They unlock as you fish (progress from before they existed counts too) and show up on the result that earned them. `/trophies list` shows them all and how close you are, `/trophies pin` puts up to five on your shelf, and `/showcase` (or `/showcase @someone`) shows it off. `/fishtop` ranks the people who fish in your server by species, fish caught, golden fish, heaviest catch or trophies.
 
 Fish names and facts are from Wikipedia (CC BY-SA 4.0), taxonomy from Wikidata (CC0), and habitats, sightings and months from GBIF.org.
 

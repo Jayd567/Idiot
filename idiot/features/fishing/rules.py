@@ -8,13 +8,15 @@ from dataclasses import dataclass
 from idiot.features.economy import items
 
 from . import data
-from .config import GOLDEN_ODDS, WARY_AFTER_CASTS
+from .config import GOLDEN_ODDS, WARY_AFTER_CASTS, WATER_UNLOCKS
 from .data import Fish
 
 RARITIES = ("common", "uncommon", "rare", "epic", "legendary")
 RARITY_ODDS = {"common": 0.60, "uncommon": 0.25, "rare": 0.10, "epic": 0.04, "legendary": 0.01}
 BASE_PRICE = {"common": 4, "uncommon": 9, "rare": 22, "epic": 60, "legendary": 180}
 GOLDEN_CHANCE = 1 / GOLDEN_ODDS
+BUDDIES = ("jerry", "golden_jerry")
+NEW_FISH_WEIGHT = 2.0  # with a buddy, species you haven't caught bite this much more within their rarity
 GOLDEN_MULT = 5
 
 
@@ -101,8 +103,26 @@ def catch_weight(base_kg: float, size_mult: float, rng: random.Random) -> float:
     return float(f"{base_kg * size_mult * rng.uniform(0.85, 1.15):.3g}")
 
 
+def unlocked(species: int) -> list[str]:
+    return [water for water in data.WATERS if species >= WATER_UNLOCKS[water]]
+
+
+def newly_unlocked(before: int, after: int) -> list[str]:
+    return [water for water in data.WATERS if before < WATER_UNLOCKS[water] <= after]
+
+
+def buddy_weight(buddies: set[str], caught: set[str]) -> Callable[[Fish], float]:
+    if not buddies:
+        return lambda fish: 1.0
+    return lambda fish: 1.0 if fish.id in caught else NEW_FISH_WEIGHT
+
+
+def golden_chance(buddies: set[str]) -> float:
+    return GOLDEN_CHANCE * 2 if "golden_jerry" in buddies else GOLDEN_CHANCE
+
+
 def roll_catch(water: str, season: str, rng: random.Random = random,
-               weights: Callable[[Fish], float] = lambda fish: 1.0) -> Catch:
+               weights: Callable[[Fish], float] = lambda fish: 1.0, golden_chance: float | None = None) -> Catch:
     rarity = rng.choices(RARITIES, weights=[RARITY_ODDS[r] for r in RARITIES])[0]
     fish = None
     # Nothing of that rarity biting here today: try the next more common tier.
@@ -113,6 +133,6 @@ def roll_catch(water: str, season: str, rng: random.Random = random,
     if fish is None:
         fish = rng.choice([f for f in data.by_water(water) if in_season(f, season)] or data.by_water(water))
     size = rng.choices(SIZES, weights=[s.chance for s in SIZES])[0]
-    golden = rng.random() < GOLDEN_CHANCE
+    golden = rng.random() < (GOLDEN_CHANCE if golden_chance is None else golden_chance)
     kg = catch_weight(fish.kg, size.mult, rng)
     return Catch(fish.id, size.name, kg, golden, price(fish.rarity, size.mult, golden))

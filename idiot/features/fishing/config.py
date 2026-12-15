@@ -23,3 +23,17 @@ BOTTLE_ODDS = _int_env("FISHING_BOTTLE_ODDS", 300)  # one cast in this many find
 NOTE_MAX = _int_env("FISHING_NOTE_MAX", 200)
 NOTES_PER_PLAYER = _int_env("FISHING_NOTES_PER_PLAYER", 3)  # waiting in one server at once
 NOTE_DAYS = _int_env("FISHING_NOTE_DAYS", 30)
+
+# Fishing buddies: one landed fish in this many brings one along (once per player).
+JERRY_ODDS = _int_env("FISHING_JERRY_ODDS", 10_000)
+GOLDEN_JERRY_ODDS = _int_env("FISHING_GOLDEN_JERRY_ODDS", 100_000)
+
+# Waters open at this many Fish O' Pedia species (see data.WATERS).
+WATER_UNLOCKS = {
+    "rivers": 0,
+    "coast": 0,
+    "tropical": _int_env("FISHING_UNLOCK_TROPICAL", 25),
+    "reef": _int_env("FISHING_UNLOCK_REEF", 50),
+    "ocean": _int_env("FISHING_UNLOCK_OCEAN", 100),
+    "deep": _int_env("FISHING_UNLOCK_DEEP", 200),
+}

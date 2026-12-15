@@ -29,6 +29,7 @@ class Fish:
     wiki_url: str
     gbif_key: int
     tackle_source: str = ""  # "article", "relatives", "table" or a mix, for each slot
+    waters: tuple = ()  # where it lives: rivers, coast, tropical, reef, ocean, deep
 
 
 def _load() -> tuple[str, dict[str, Fish]]:
@@ -38,7 +39,7 @@ def _load() -> tuple[str, dict[str, Fish]]:
         raw = json.load(f)
     fish = {}
     for record in raw["fish"]:
-        record = {**record, "seasons": tuple(record["seasons"])}
+        record = {**record, "seasons": tuple(record["seasons"]), "waters": tuple(record.get("waters", ()))}
         fish[record["id"]] = Fish(**record)
     return raw["credit"], fish
 
@@ -46,5 +47,26 @@ def _load() -> tuple[str, dict[str, Fish]]:
 CREDIT, FISH = _load()
 
 
+WATERS: dict[str, tuple[str, str]] = {
+    "rivers": ("Rivers & lakes", "🏞️"),
+    "coast": ("Coast", "🌊"),
+    "tropical": ("Tropical rivers", "🌴"),
+    "reef": ("Coral reef", "🪸"),
+    "ocean": ("Open ocean", "🐟"),
+    "deep": ("Deep sea", "🌑"),
+}
+_FROM_WATER = {"fresh": ("rivers",), "salt": ("coast",), "both": ("rivers", "coast")}
+
+
+def waters_of(fish: Fish) -> tuple[str, ...]:
+    """Where a fish can be caught. A record without waters (older data)
+    lives in the starting water for its fresh/salt side."""
+    return fish.waters or _FROM_WATER[fish.water]
+
+
 def by_water(water: str) -> list[Fish]:
+    """Fish of one of the WATERS, or still by "fresh"/"salt" (trophies count
+    that way)."""
+    if water in WATERS:
+        return [fish for fish in FISH.values() if water in waters_of(fish)]
     return [fish for fish in FISH.values() if fish.water in (water, "both")]

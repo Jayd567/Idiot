@@ -12,8 +12,9 @@ from idiot.features.economy import atomic, inventory, treasury, wallet
 from idiot.features.economy.items import BAIT_WORMS, FISHING_ROD, get_item
 from idiot.features.games import payout
 
-from . import bottles, data, rules, trophies
-from .config import BOTTLE_ODDS, CAST_COOLDOWN_SECONDS, KEEPNET_SIZE, NEW_FISH_BONUS
+from . import boards, bottles, data, rules, trophies
+from .config import (BOTTLE_ODDS, CAST_COOLDOWN_SECONDS, GOLDEN_JERRY_ODDS, JERRY_ODDS, KEEPNET_SIZE,
+                     NEW_FISH_BONUS, WATER_UNLOCKS)
 from .data import Fish
 
 BAIT_PACKS = {10: 60, 25: 125, 50: 200}
@@ -38,6 +39,9 @@ class CastResult:
     season: str = ""
     bottle: dict | None = None  # {"id", "note"}: a bottle instead of a fish; note None means empty
     trophies: list = field(default_factory=list)  # trophies.Trophy, newly earned
+    found_buddy: str | None = None  # "jerry" or "golden_jerry", found on this cast
+    new_waters: list = field(default_factory=list)  # waters this catch opened
+    buddies: set = field(default_factory=set)  # buddies owned after this cast
 
 
 @dataclass
@@ -65,6 +69,13 @@ def _tackle_key(user_id: int) -> str:
 def _pen_key(user_id: int, bottle_id: str) -> str:
     """Set while an empty bottle is waiting for its finder's note."""
     return f"fishing:pen:{user_id}:{bottle_id}"
+
+
+_OLD_WATERS = {"fresh": "rivers", "salt": "coast"}  # before waters existed
+
+
+def _buddies_key(user_id: int) -> str:
+    return f"fishing:buddies:{user_id}"
 
 
 def _stats_key(user_id: int) -> str:
@@ -185,6 +196,13 @@ async def cast(redis_client, user_id: int, guild_id: int, water: str, hemisphere
                        "or switch with `/tacklebox equip`.")
         if owned.get(FISHING_ROD, 0) < 1:
             raise Refused("You need a 🎣 **Fishing Rod** first: `/shop buy fishing_rod` (1,000 coins).")
+        water = _OLD_WATERS.get(water, water)
+        if water not in data.WATERS:
+            raise Refused("Pick a water from the list.")
+        species = await redis_client.hlen(_dex_key(user_id))
+        if water not in rules.unlocked(species):
+            label, emoji = data.WATERS[water]
+            raise Refused(f"{emoji} {label} opens at {WATER_UNLOCKS[water]} species. You have {species}.")
         if owned.get(bait, 0) < 1:
             raise Refused(out_of_bait)
         if await redis_client.llen(_keepnet_key(user_id)) >= KEEPNET_SIZE:
@@ -206,8 +224,7 @@ async def cast(redis_client, user_id: int, guild_id: int, water: str, hemisphere
         if rng.random() < rules.wary_chance(await redis_client.zcard(casts)):
             result = CastResult(None, season=season)
             result.trophies = await _news_and_new(redis_client, user_id, now)
-            return result
-        if rng.random() < 1 / BOTTLE_ODDS:
+        elif rng.random() < 1 / BOTTLE_ODDS:
             note = None
             if rng.random() < 0.5:
                 note = await bottles.take_note(redis_client, guild_id, user_id, now, rng)
@@ -220,20 +237,26 @@ async def cast(redis_client, user_id: int, guild_id: int, water: str, hemisphere
             result = CastResult(None, season=season, bottle={"id": bottle_id, "note": note})
             result.trophies = await _news_and_new(redis_client, user_id, now)
         else:
-            result = await _land(redis_client, user_id, water, season, now, rng, weights or rules.tackle_weight(on_line),
-                                 on_line)
+            result = await _land(redis_client, user_id, water, season, now, rng, weights, on_line)
     if result.bottle and result.bottle["note"]:
         await _note_was_found(redis_client, result.bottle["note"]["author"], now)
     if result.new_fish:
         result.bonus = await payout.pay_out(redis_client, user_id, guild_id, NEW_FISH_BONUS)
+    await boards.refresh(redis_client, guild_id, user_id)
     return result
 
 
 async def _land(redis_client, user_id: int, water: str, season: str, now: float, rng: random.Random,
                 weights: Callable[[Fish], float], on_line: rules.Tackle) -> CastResult:
-    """A fish bit: into the keepnet and the Fish O' Pedia. Runs under the
-    player's lock."""
-    catch = rules.roll_catch(water, season, rng, weights)
+    """A fish bit: into the keepnet and the Fish O' Pedia, then a roll for
+    any fishing buddy not found yet. Runs under the player's lock."""
+    owned = await buddies(redis_client, user_id)
+    if weights is None:
+        tackle_w = rules.tackle_weight(on_line)
+        caught = {atomic.to_str(k) for k in await redis_client.hkeys(_dex_key(user_id))}
+        buddy_w = rules.buddy_weight(owned, caught)
+        weights = lambda fish: tackle_w(fish) * buddy_w(fish)  # noqa: E731
+    catch = rules.roll_catch(water, season, rng, weights, rules.golden_chance(owned))
     catch_id = uuid.uuid4().hex[:10]
     await redis_client.rpush(_keepnet_key(user_id), json.dumps({
         "id": catch_id, "fish": catch.fish_id, "size": catch.size, "kg": catch.kg,
@@ -255,7 +278,15 @@ async def _land(redis_client, user_id: int, water: str, season: str, now: float,
     entry["record_kg"] = max(entry["record_kg"], catch.kg)
     await redis_client.hset(_dex_key(user_id), catch.fish_id, json.dumps(entry))
     result.dex_count = await redis_client.hlen(_dex_key(user_id))
+    if result.new_fish:
+        result.new_waters = rules.newly_unlocked(result.dex_count - 1, result.dex_count)
     await _count_catch(redis_client, user_id, catch, on_line)
+    for buddy, odds in (("jerry", JERRY_ODDS), ("golden_jerry", GOLDEN_JERRY_ODDS)):
+        if buddy not in owned and rng.random() < 1 / odds:
+            await redis_client.sadd(_buddies_key(user_id), buddy)
+            owned.add(buddy)
+            result.found_buddy = buddy  # Golden Jerry is rolled last, so he wins the announcement
+    result.buddies = owned
     result.trophies = await _news_and_new(redis_client, user_id, now)
     return result
 
@@ -298,7 +329,9 @@ async def sell(redis_client, user_id: int, guild_id: int, catch_id: str | None,
         await redis_client.hincrby(stats, "sale_coins", paid)
         await _raise_to(redis_client, stats, "best_sale", max(values))
         await _raise_to(redis_client, stats, "best_sell_count", len(chosen))
-        return SellResult(paid, await _news_and_new(redis_client, user_id, time.time() if now is None else now))
+        sold = SellResult(paid, await _news_and_new(redis_client, user_id, time.time() if now is None else now))
+    await boards.refresh(redis_client, guild_id, user_id)
+    return sold
 
 
 # --- Trophies -------------------------------------------------------------------------
@@ -412,4 +445,8 @@ async def pin(redis_client, user_id: int, trophy_id: str) -> None:
 async def unpin(redis_client, user_id: int, trophy_id: str) -> None:
     if not await redis_client.lrem(_pins_key(user_id), 0, trophy_id):
         raise Refused("That one isn't pinned.")
+
+
+async def buddies(redis_client, user_id: int) -> set[str]:
+    return {atomic.to_str(b) for b in await redis_client.smembers(_buddies_key(user_id))}
 
