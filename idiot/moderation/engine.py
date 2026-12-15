@@ -3377,3 +3377,27 @@ def hook_on_message(client: discord.Client, message: discord.Message) -> None:
     task = asyncio.create_task(handle_message(client, message))
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+
+
+async def report_content(client: discord.Client, guild_id: int, author_id: int, reporter: discord.abc.User,
+                         text: str, where: str) -> int | None:
+    """A player reported something another player wrote that never went
+    through a channel (a message in a bottle). Opens a case and posts it to
+    the mod log with the usual action buttons. Returns the case number."""
+    decision_id = uuid.uuid4().hex[:12]
+    number = await _save_decision(decision_id, {
+        "kind": "note", "action": "reported", "confidence": None, "category": "reported",
+        "reasoning": where, "author_id": author_id, "guild_id": guild_id, "content": text[:1500],
+        "reported_by_id": reporter.id, "reported_by_name": str(reporter),
+    })
+    view = discord.ui.View(timeout=None)
+    view.add_item(_TimeoutButton(author_id, decision_id))
+    view.add_item(_BanButton(author_id, decision_id))
+    quoted = "\n".join(f"> {line}" for line in text[:500].splitlines() or [""])
+    await _post_to_log_channel(
+        client,
+        f"\U0001f6a9 {case_label(number)}**{where} reported** by {reporter.mention}. Written by <@{author_id}> "
+        f"(`{author_id}`):\n{quoted}",
+        view=view,
+    )
+    return number

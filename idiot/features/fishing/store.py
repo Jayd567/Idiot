@@ -11,8 +11,8 @@ from idiot.features.economy import atomic, inventory, treasury, wallet
 from idiot.features.economy.items import BAIT_WORMS, FISHING_ROD, get_item
 from idiot.features.games import payout
 
-from . import rules
-from .config import CAST_COOLDOWN_SECONDS, KEEPNET_SIZE, NEW_FISH_BONUS
+from . import bottles, rules
+from .config import BOTTLE_ODDS, CAST_COOLDOWN_SECONDS, KEEPNET_SIZE, NEW_FISH_BONUS
 from .data import Fish
 
 BAIT_PACKS = {10: 60, 25: 125, 50: 200}
@@ -34,6 +34,7 @@ class CastResult:
     bonus: int = 0
     dex_count: int = 0
     season: str = ""
+    bottle: dict | None = None  # {"id", "note"}: a bottle instead of a fish; note None means empty
 
 
 def _keepnet_key(user_id: int) -> str:
@@ -50,6 +51,11 @@ def _casts_key(user_id: int) -> str:
 
 def _tackle_key(user_id: int) -> str:
     return f"fishing:tackle:{user_id}"
+
+
+def _pen_key(user_id: int, bottle_id: str) -> str:
+    """Set while an empty bottle is waiting for its finder's note."""
+    return f"fishing:pen:{user_id}:{bottle_id}"
 
 
 def _cooldown_key(user_id: int) -> str:
@@ -168,6 +174,16 @@ async def cast(redis_client, user_id: int, guild_id: int, water: str, hemisphere
         season = rules.season_now(datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date(), hemisphere)
         if rng.random() < rules.wary_chance(await redis_client.zcard(casts)):
             return CastResult(None, season=season)
+        if rng.random() < 1 / BOTTLE_ODDS:
+            note = None
+            if rng.random() < 0.5:
+                note = await bottles.take_note(redis_client, guild_id, user_id, now, rng)
+                if note:
+                    await bottles.remember_found(redis_client, guild_id, note)
+            bottle_id = uuid.uuid4().hex[:10]
+            if note is None:
+                await redis_client.set(_pen_key(user_id, bottle_id), "1", ex=HOUR)
+            return CastResult(None, season=season, bottle={"id": bottle_id, "note": note})
 
         catch = rules.roll_catch(water, season, rng, weights or rules.tackle_weight(on_line))
         catch_id = uuid.uuid4().hex[:10]
@@ -195,6 +211,23 @@ async def cast(redis_client, user_id: int, guild_id: int, water: str, hemisphere
     if result.new_fish:
         result.bonus = await payout.pay_out(redis_client, user_id, guild_id, NEW_FISH_BONUS)
     return result
+
+
+async def write_note(redis_client, guild_id: int, user_id: int, bottle_id: str, text: str, now: float) -> str:
+    """Puts a note in an empty bottle the player fished up. A refused note
+    leaves the bottle open for another try."""
+    text, why = await bottles.check_note(text, guild_id)
+    if why:
+        raise Refused(why)
+    async with _lock(user_id):
+        pen = _pen_key(user_id, bottle_id)
+        if not await redis_client.delete(pen):
+            raise Refused("That bottle's already been sent off.")
+        try:
+            return await bottles.add_note(redis_client, guild_id, user_id, text, now)
+        except bottles.Refused as refused:
+            await redis_client.set(pen, "1", ex=HOUR)
+            raise Refused(str(refused)) from None
 
 
 async def sell(redis_client, user_id: int, guild_id: int, catch_id: str | None) -> int:

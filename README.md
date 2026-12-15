@@ -101,6 +101,8 @@ Buy a Fishing Rod in `/shop` and some bait with `/tacklebox buy`, then `/fish` i
 
 Tackle changes what bites. A line has a hook (Small, Medium, Large or Circle), a bobber (Float, Slip, Sinker, or none) and a bait (Worms, Minnows, Flies, Shrimp, Squid or Lures). Hooks and bobbers are bought once with `/tacklebox buy`; bait comes in packs. Each fish has a best setup, taken from what its Wikipedia article says it eats and where it lives: match all three and it's three times as likely to bite, two and it's half again as likely. `/tacklebox view` shows your line and `/tacklebox equip` changes it.
 
+Now and then a cast brings up a bottle instead of a fish. Some hold a note another player in the server wrote, shown without their name; the rest are empty, with a button to write a note (up to 200 characters, no links or mentions) and toss it back for someone else. Notes go through the server's blocked words and moderation first, anyone can report a found note to the mod log, and each player can have three notes out at once. Notes are gone after 30 days.
+
 Every new species goes in your Fish O' Pedia. `/fishopedia fish:<name>` shows its card once you've caught it, with your personal record weight and its best tackle. Fish you haven't caught yet show which bait they like.
 
 Fish names and facts are from Wikipedia (CC BY-SA 4.0), taxonomy from Wikidata (CC0), and habitats, sightings and months from GBIF.org.

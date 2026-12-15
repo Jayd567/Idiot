@@ -12,7 +12,8 @@ from idiot.features.economy.items import get_item
 
 from . import data, rules, store
 from .store import BAIT_PACKS, Refused
-from .views import CatchView, KeepnetView, card_embed, catch_embed, progress_embed, tackle_text, weight_text
+from .views import (BottleView, CatchView, KeepnetView, ReportButton, bottle_embed, card_embed, catch_embed,
+                    progress_embed, tackle_text, weight_text)
 
 _WATERS = [app_commands.Choice(name="Freshwater", value="fresh"), app_commands.Choice(name="Saltwater", value="salt")]
 _TACKLE_ITEMS = [
@@ -65,11 +66,27 @@ async def fish_cmd(interaction: discord.Interaction, water: app_commands.Choice[
         return
     bait = get_item(rules.BAIT_ITEMS[(await store.tackle(redis_client, interaction.user.id)).bait])
     bait_left = (await inventory.get_inventory(redis_client, interaction.user.id)).get(bait.id, 0)
+    if result.bottle:
+        await _send_bottle(interaction, redis_client, result, bait_left, bait)
+        return
     embed = catch_embed(result, bait_left, _seasonal_biting(water.value, result.season), bait)
     if result.catch is None:
         await interaction.followup.send(embed=embed)
         return
     view = CatchView(redis_client, interaction.user.id, interaction.guild.id, result.catch_id)
+    view.message = await interaction.followup.send(embed=embed, view=view)
+
+
+async def _send_bottle(interaction: discord.Interaction, redis_client, result: store.CastResult, bait_left: int,
+                       bait) -> None:
+    embed = bottle_embed(result, bait_left, bait)
+    note = result.bottle["note"]
+    if note:
+        view = discord.ui.View(timeout=None)
+        view.add_item(ReportButton(interaction.guild.id, note["id"]))
+        await interaction.followup.send(embed=embed, view=view)
+        return
+    view = BottleView(redis_client, interaction.user.id, interaction.guild.id, result.bottle["id"])
     view.message = await interaction.followup.send(embed=embed, view=view)
 
 
