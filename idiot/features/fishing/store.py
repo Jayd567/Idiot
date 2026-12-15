@@ -334,6 +334,29 @@ async def sell(redis_client, user_id: int, guild_id: int, catch_id: str | None,
     return sold
 
 
+
+async def take_catch(redis_client, user_id: int, catch_id: str) -> dict | None:
+    """Takes one fish out of the keepnet without selling it (a house
+    aquarium uses this). Returns the catch, or None if it isn't there."""
+    async with _lock(user_id):
+        key = _keepnet_key(user_id)
+        for raw in await redis_client.lrange(key, 0, -1):
+            catch = json.loads(atomic.to_str(raw))
+            if catch["id"] == catch_id:
+                await redis_client.lrem(key, 1, raw)
+                return catch
+    return None
+
+
+async def return_catch(redis_client, user_id: int, catch: dict) -> bool:
+    """Puts a fish back in the keepnet. False if the keepnet is full."""
+    async with _lock(user_id):
+        key = _keepnet_key(user_id)
+        if await redis_client.llen(key) >= KEEPNET_SIZE:
+            return False
+        await redis_client.rpush(key, json.dumps(catch))
+        return True
+
 # --- Trophies -------------------------------------------------------------------------
 
 async def snapshot(redis_client, user_id: int) -> trophies.Progress:

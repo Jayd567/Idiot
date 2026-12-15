@@ -55,6 +55,10 @@ STAT_DECAY_HOURS = _float_env("PETS_STAT_DECAY_HOURS", 48.0)
 # to bottom out, then another day of being ignored at rock bottom).
 ABANDON_GRACE_HOURS = _float_env("PETS_ABANDON_GRACE_HOURS", 24.0)
 
+# A pet whose owner has a house (see housing/) gets bored this many times
+# slower: happiness takes 1.5x as long to run out, and to make it leave.
+HOME_HAPPINESS_SLOWDOWN = _float_env("PETS_HOME_HAPPINESS_SLOWDOWN", 1.5)
+
 # A pet only defends its owner while it's actually being taken care of --
 # average of hunger/cleanliness/happiness has to be at least this high,
 # so a neglected Dragon that's about to run away doesn't still mysteriously

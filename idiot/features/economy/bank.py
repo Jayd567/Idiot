@@ -80,12 +80,26 @@ async def get_balance(redis_client, user_id: int) -> int:
         return balance
 
 
+async def deposit_refusal(redis_client, user_id: int, amount: int) -> int | None:
+    """If hot money is what stops this deposit, returns how much of the
+    wallet is hot; otherwise None."""
+    from . import hot
+
+    if amount <= 0 or amount <= await hot.bankable(redis_client, user_id):
+        return None
+    held = await hot.get(redis_client, user_id)
+    return held or None
+
+
 async def deposit(redis_client, user_id: int, amount: int) -> bool:
     """Wallet -> bank. Returns False (moves nothing) if the wallet can't
-    cover it."""
+    cover it, or if covering it would take hot money (see hot.py)."""
     if amount <= 0:
         return False
-    from . import wallet  # deferred to avoid a wallet<->bank import cycle
+    from . import hot, wallet  # deferred to avoid a wallet<->bank import cycle
+
+    if amount > await hot.bankable(redis_client, user_id):
+        return False
 
     debited = await wallet.debit_wallet(redis_client, user_id, amount)
     if not debited:

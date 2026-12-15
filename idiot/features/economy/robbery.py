@@ -75,7 +75,7 @@ async def attempt_robbery(redis_client, robber_id: int, victim_id: int, success_
     success_chance = min(ROB_SUCCESS_CHANCE_CAP, ROB_SUCCESS_CHANCE + max(0.0, success_chance_bonus))
     if random.random() < success_chance:
         steal_amount = max(1, int(victim_balance * random.uniform(0.05, ROB_MAX_STEAL_FRACTION)))
-        moved = await wallet.transfer(redis_client, victim_id, robber_id, steal_amount)
+        moved = await wallet.transfer(redis_client, victim_id, robber_id, steal_amount, all_hot=True)
         if not moved:
             # The victim's balance changed between our read above and the
             # actual transfer (e.g. they spent it a split second ago) --

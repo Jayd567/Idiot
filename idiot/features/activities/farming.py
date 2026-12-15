@@ -39,6 +39,12 @@ FARM_TABLE = [
 _WEIGHTS = [c.weight for c in FARM_TABLE]
 
 
+def roll(better: bool = False, rng: random.Random | None = None) -> list:
+    """A fresh grid. `better` (a house greenhouse) makes "Pest-ridden plot" half as common."""
+    weights = [entry.weight / 2 if better and entry.label == "Pest-ridden plot" else entry.weight for entry in FARM_TABLE]
+    return (rng or random).choices(FARM_TABLE, weights=weights, k=GRID_SIZE)
+
+
 @dataclass
 class FarmGame:
     plot_crops: list = field(default_factory=lambda: random.choices(FARM_TABLE, weights=_WEIGHTS, k=GRID_SIZE))

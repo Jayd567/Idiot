@@ -12,9 +12,19 @@ intents.voice_states = True
 intents.members = MEMBERS_INTENT
 
 
+# More checks every slash command has to pass, added by features as they load
+# (houses add one that stops you using commands while you're asleep).
+extra_checks: list = []
+
+
 class SwitchableTree(app_commands.CommandTree):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        return await command_switches.check(interaction)
+        if not await command_switches.check(interaction):
+            return False
+        for check in extra_checks:
+            if not await check(interaction):
+                return False
+        return True
 
 
 client = discord.Client(intents=intents)

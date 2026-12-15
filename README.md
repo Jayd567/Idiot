@@ -79,6 +79,7 @@ The Servers page lists every server Idiot is in, with totals across all of them.
 | Activities | `/hunt` `/dig` `/farm` |
 | Factories | `/factory` `/monopoly` `/monopolies` |
 | Fishing | `/fish` `/keepnet` `/fishopedia` `/tacklebox` `/showcase` `/trophies` `/fishtop` |
+| Houses | `/house` |
 | Gambling | `/coinflip` `/slots` `/roulette` `/blackjack` `/scratch` `/horserace` |
 | Games | `/minesweeper` `/sokoban` `/memory` `/trivia` `/simon` `/wordle` |
 | Investing | `/crypto` `/meme` `/launchpad` |
@@ -112,6 +113,28 @@ Very rarely a fishing buddy comes up with your catch: Jerry The Fish (1 in 10,00
 Fishing has 50 trophies, from your first catch to the full Fish O' Pedia, each Bronze, Silver, Gold or Platinum. They unlock as you fish (progress from before they existed counts too) and show up on the result that earned them. `/trophies list` shows them all and how close you are, `/trophies pin` puts up to five on your shelf, and `/showcase` (or `/showcase @someone`) shows it off. `/fishtop` ranks the people who fish in your server by species, fish caught, golden fish, heaviest catch or trophies.
 
 Fish names and facts are from Wikipedia (CC BY-SA 4.0), taxonomy from Wikidata (CC0), and habitats, sightings and months from GBIF.org.
+
+### Houses
+
+`/house buy` picks a location, a size and the floor and walls. A small house normally costs 5,000 in the Slums, 12,000 in the Countryside, 15,000 in a Neighborhood, 60,000 in the Luxury District and 200,000 on a Private Island; Medium is 2.5 times that and Large 6 times. You own one at a time. Buying another moves you: the old house sells and your safe, storage and trophy shelf come with you (anything that doesn't fit goes back to your wallet or inventory). `/house sell` sells it outright, and `/house renovate` changes the floors or walls.
+
+Prices move. Each area has a high and a low season on the real (northern) calendar, gets pricier when people buy there and cheaper when they sell, and dips when its rival booms (the Slums against the Private Island, the Neighborhood against the Luxury District; the Countryside only follows the seasons). Everything rises a little when `/work` and factories are paying out more than usual. No area goes below 60% or above 160% of its normal price. `/house market` shows today's prices.
+
+A house's rating (0 to 100) sets what it sells for: 50% of today's price at 0, 70% at 50 and 90% at 100. Materials that suit the area raise it (marble on the island, wood and brick in the countryside) and ones that don't lower it (marble in the slums), a safe smaller than the house lowers it, trophies on the shelf raise it, and unpaid tax drags it down.
+
+Every house has a safe. `/house deposit` and `/house withdraw` move coins in and out, and `/house safe` buys a bigger or tougher one: Small, Medium and Large hold 25,000, 100,000 and 500,000 coins (a safe can't be bigger than the house), and Low, Medium and Maximum security leave a 35%, 20% and 10% chance that `/house rob` gets in. A successful house robbery takes 5 to 25% of the safe. It shares `/rob`'s cooldown and fine, a Crowbar helps, and a pet like the Dragon defends the house the same way it defends your wallet.
+
+Coins won with `/crime` or `/rob` are hot money: `/bank deposit` won't take them. Spending uses hot coins first, paying someone hands the hot part on with it, and the safe keeps track of what's hot, so the only way to get rid of it is to spend it. A house safe is the place to keep it in the meantime.
+
+`/house store` and `/house take` keep items in the house (5, 10 or 20 different items by house size), and `/house shelf` puts up to 10 of your fishing trophies on display. `/house stats` (or `/house stats @someone`) shows the value, rating, sale price, tax, safe, storage and shelf. Pets whose owner has a house get bored half again as slowly.
+
+`/house upgrade` adds rooms. An Aquarium (10,000) puts an **Add to aquarium** button on every `/fish` catch and holds 5 fish; `/house aquarium` shows the tank and puts fish back in your keepnet. Rarer fish raise the house rating, and selling the house loses them for good. A kitchen (Small 5,000, Medium 15,000, Central 40,000, no bigger than the house) lets you cook what you hunt instead of selling it: a Small kitchen fits rabbits and turkeys, a Medium one deer and boar too, and a Central one bears and the Golden Stag. Eating cuts your /work, /beg, /crime, /hunt, /dig and /farm cooldowns by 10% (rabbit) up to 40% (Golden Stag) for one to four hours. A kitchen the size of the house raises the rating and a smaller one lowers it.
+
+A Greenhouse (25,000) brings `/farm` round every 20 minutes instead of 30, halves the pest-ridden plots and pays 40% more; a Toolshed (20,000) halves the dirt on `/dig` and pays 50% more. A Mine (30,000) lets you dig under the house with `/house mine` once an hour: each dig goes a meter deeper and turns up something old (bottles and musket balls near the top, Roman coins and WWII helmets lower down, fossils, a knight's sword or a dinosaur skull at 30 m), but every meter of hole costs 2 rating, up to 40, until you pay 2,000 a meter to fill it in. A Factory workbench (15,000) fixes your factory the moment it breaks down, for 25% less than a normal repair. The Robot Maid (250,000) works 12 hours and charges for 12, splitting her shift between up to three chores you set with `/house maid`: guarding the safe (robberies 10 points less likely), looking after your pet, paying unpaid property tax, or tending the greenhouse or sharpening the tools (20% more from `/farm` or `/dig` while she's on it). Each of these upgrades raises the house rating, the maid most of all, and all of them move with you.
+
+`/house sleep` puts you to bed for 10 minutes, during which only `/house` commands work. Sleep the whole way and you're Rested for an hour: /hunt, /dig and /farm pay 25% more. `/house wake` gets you up early without the bonus. You can sleep once every 6 hours.
+
+Houses pay 0.5% of their price in property tax every day, taken from the safe first and then your wallet. Tax that can't be paid becomes house debt and locks the house (no deposits, storage, new safes or moving) until `/house paytax` clears it.
 
 ## How it works
 
