@@ -13,6 +13,8 @@ RARITY_COLOR = {
 
 
 def weight_text(kg: float) -> str:
+    if kg < 0.01:
+        return f"{kg * 1000:.1f} g"
     return f"{kg * 1000:,.0f} g" if kg < 1 else f"{kg:,.1f} kg"
 
 

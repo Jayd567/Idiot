@@ -70,6 +70,11 @@ def _pick_fish(water: str, season: str, rarity: str, rng, weights) -> Fish | Non
     return rng.choices(pool, weights=[weights(fish) for fish in pool])[0]
 
 
+def catch_weight(base_kg: float, size_mult: float, rng: random.Random) -> float:
+    """Kept to 3 significant figures, so a 0.3 g tetra doesn't round to nothing."""
+    return float(f"{base_kg * size_mult * rng.uniform(0.85, 1.15):.3g}")
+
+
 def roll_catch(water: str, season: str, rng: random.Random = random,
                weights: Callable[[Fish], float] = lambda fish: 1.0) -> Catch:
     rarity = rng.choices(RARITIES, weights=[RARITY_ODDS[r] for r in RARITIES])[0]
@@ -83,5 +88,5 @@ def roll_catch(water: str, season: str, rng: random.Random = random,
         fish = rng.choice([f for f in data.by_water(water) if in_season(f, season)] or data.by_water(water))
     size = rng.choices(SIZES, weights=[s.chance for s in SIZES])[0]
     golden = rng.random() < GOLDEN_CHANCE
-    kg = fish.kg * size.mult * rng.uniform(0.85, 1.15)
-    return Catch(fish.id, size.name, round(kg, 3), golden, price(fish.rarity, size.mult, golden))
+    kg = catch_weight(fish.kg, size.mult, rng)
+    return Catch(fish.id, size.name, kg, golden, price(fish.rarity, size.mult, golden))
