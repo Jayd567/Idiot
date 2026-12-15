@@ -83,8 +83,10 @@ The Servers page lists every server Idiot is in, with totals across all of them.
 | Gambling | `/coinflip` `/slots` `/roulette` `/blackjack` `/scratch` `/horserace` |
 | Games | `/minesweeper` `/sokoban` `/memory` `/trivia` `/simon` `/wordle` |
 | Investing | `/crypto` `/meme` `/launchpad` |
-| Other | `/pet` `/restaurant` |
+| Other | `/tutorial` `/pet` `/restaurant` |
 | Mods only | `/case` `/reasoning` `/history` `/modlogchannel` `/modstats` `/modsuggestions` `/resethistory` `/lockdown` |
+
+New players can run `/tutorial`: six quick steps (work a shift, play a game, buy a Shovel, dig, put coins in the bank, adopt a pet) that pay 2,600 coins in all and end with pointers to fishing, factories, houses and investing. Steps count when you actually do them, in any order, and each player can only be paid for it once. The first time someone uses the bot, they get a private hint about it.
 
 ### Factories
 

@@ -9,7 +9,7 @@ from discord import app_commands
 
 from idiot import command_switches, logs, notify, settings, spend
 from idiot.chat.handler import on_message
-from idiot.client import client, tree
+from idiot.client import client, completion_hooks, tree
 from idiot.command_sync import sync_commands
 from idiot.config import DISCORD_TOKEN
 from idiot.dashboard import server as dashboard
@@ -32,6 +32,7 @@ FEATURES = (
     "idiot.features.factory.commands",
     "idiot.features.fishing.commands",
     "idiot.features.housing.commands",
+    "idiot.features.tutorial.commands",
     "idiot.moderation.commands",
 )
 
@@ -106,6 +107,15 @@ async def on_tree_error(interaction: discord.Interaction, error: app_commands.Ap
     if isinstance(error, app_commands.CommandNotFound):
         return
     log.exception("Unhandled app command error", exc_info=error)
+
+
+@client.event
+async def on_app_command_completion(interaction: discord.Interaction, command) -> None:
+    for hook in completion_hooks:
+        try:
+            await hook(interaction, command)
+        except Exception:
+            log.exception("A command-completion hook failed")
 
 
 @client.event
