@@ -105,6 +105,8 @@ Now and then a cast brings up a bottle instead of a fish. Some hold a note anoth
 
 Every new species goes in your Fish O' Pedia. `/fishopedia fish:<name>` shows its card once you've caught it, with your personal record weight and its best tackle. Fish you haven't caught yet show which bait they like.
 
+Fishing has 50 trophies, from your first catch to the full Fish O' Pedia, each Bronze, Silver, Gold or Platinum. They unlock as you fish (progress from before they existed counts too) and show up on the result that earned them. `/trophies list` shows them all and how close you are, `/trophies pin` puts up to five on your shelf, and `/showcase` (or `/showcase @someone`) shows it off.
+
 Fish names and facts are from Wikipedia (CC BY-SA 4.0), taxonomy from Wikidata (CC0), and habitats, sightings and months from GBIF.org.
 
 ## How it works
