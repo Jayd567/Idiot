@@ -91,6 +91,18 @@ CRATE_TIERS = {1: "crate_1", 2: "crate_2", 3: "crate_3"}
 # Fishing (see features/fishing/). Bait is bought in packs with /tacklebox.
 FISHING_ROD = "fishing_rod"
 BAIT_WORMS = "bait_worms"
+BAIT_MINNOWS = "bait_minnows"
+BAIT_FLIES = "bait_flies"
+BAIT_SHRIMP = "bait_shrimp"
+BAIT_SQUID = "bait_squid"
+BAIT_LURES = "bait_lures"
+HOOK_SMALL = "hook_small"
+HOOK_MEDIUM = "hook_medium"
+HOOK_LARGE = "hook_large"
+HOOK_CIRCLE = "hook_circle"
+BOBBER_FLOAT = "bobber_float"
+BOBBER_SLIP = "bobber_slip"
+BOBBER_SINKER = "bobber_sinker"
 
 
 @dataclass(frozen=True)
@@ -238,6 +250,18 @@ _CATALOG = [
     Item(TIMBER, "Timber", "🪵", "Found with /farm. Builds factories.", 0, buyable=False),
     Item(LEATHER, "Leather", "🟫", "Found with /hunt. Builds factories.", 0, buyable=False),
     Item(BAIT_WORMS, "Worms", "🪱", "Bait for /fish, one per cast. Buy packs with /tacklebox buy.", 6, buyable=False),
+    Item(BAIT_MINNOWS, "Minnows", "🐟", "Bait for fish that hunt smaller fish.", 6, buyable=False),
+    Item(BAIT_FLIES, "Flies", "🪰", "Bait for fish that take insects.", 6, buyable=False),
+    Item(BAIT_SHRIMP, "Shrimp", "🦐", "Bait for fish that eat crustaceans and plankton.", 6, buyable=False),
+    Item(BAIT_SQUID, "Squid", "🦑", "Bait for fish that hunt squid.", 6, buyable=False),
+    Item(BAIT_LURES, "Lures", "🎏", "Bait for big predators.", 6, buyable=False),
+    Item(HOOK_SMALL, "Small Hook", "🪝", "For fish under half a kilo. Bought once with /tacklebox buy.", 150, buyable=False),
+    Item(HOOK_MEDIUM, "Medium Hook", "🪝", "For fish up to 5 kg. Bought once with /tacklebox buy.", 250, buyable=False),
+    Item(HOOK_LARGE, "Large Hook", "🪝", "For fish up to 50 kg. Bought once with /tacklebox buy.", 400, buyable=False),
+    Item(HOOK_CIRCLE, "Circle Hook", "🪝", "For the really big ones. Bought once with /tacklebox buy.", 600, buyable=False),
+    Item(BOBBER_FLOAT, "Float", "🔴", "Keeps the bait near the surface.", 150, buyable=False),
+    Item(BOBBER_SLIP, "Slip Bobber", "🟠", "Holds the bait at mid depth.", 300, buyable=False),
+    Item(BOBBER_SINKER, "Sinker", "⚫", "Takes the bait to the bottom.", 300, buyable=False),
 
     # The price is what a crate sells for at a calm market (factory/shifts.py's TIER_VALUE).
     Item(CRATE_TIERS[1], "Crate ★", "📦", "Made in a factory. Sell with /factory sell.", 7, buyable=False),

@@ -5,6 +5,8 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from idiot.features.economy import items
+
 from . import data
 from .config import GOLDEN_ODDS, WARY_AFTER_CASTS
 from .data import Fish
@@ -68,6 +70,30 @@ def _pick_fish(water: str, season: str, rarity: str, rng, weights) -> Fish | Non
     if not pool:
         return None
     return rng.choices(pool, weights=[weights(fish) for fish in pool])[0]
+
+
+@dataclass(frozen=True)
+class Tackle:
+    """What's on the line. Slot values are the fish data's names, not item ids."""
+    hook: str | None = None
+    bobber: str = "none"
+    bait: str = "worms"
+
+
+HOOK_ITEMS = {"small": items.HOOK_SMALL, "medium": items.HOOK_MEDIUM, "large": items.HOOK_LARGE,
+              "circle": items.HOOK_CIRCLE}
+BOBBER_ITEMS = {"float": items.BOBBER_FLOAT, "slip": items.BOBBER_SLIP, "sinker": items.BOBBER_SINKER}
+BAIT_ITEMS = {"worms": items.BAIT_WORMS, "minnows": items.BAIT_MINNOWS, "flies": items.BAIT_FLIES,
+              "shrimp": items.BAIT_SHRIMP, "squid": items.BAIT_SQUID, "lures": items.BAIT_LURES}
+MATCH_WEIGHT = {3: 3.0, 2: 1.5}
+
+
+def matches(tackle: Tackle, fish: Fish) -> int:
+    return (tackle.hook == fish.hook) + (tackle.bobber == fish.bobber) + (tackle.bait == fish.bait)
+
+
+def tackle_weight(tackle: Tackle) -> Callable[[Fish], float]:
+    return lambda fish: MATCH_WEIGHT.get(matches(tackle, fish), 1.0)
 
 
 def catch_weight(base_kg: float, size_mult: float, rng: random.Random) -> float:

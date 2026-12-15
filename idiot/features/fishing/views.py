@@ -1,5 +1,7 @@
-"""Embeds and buttons for /fish, /keepnet and /fishopedia."""
+"""Embeds and buttons for /fish, /keepnet, /fishopedia and /tacklebox."""
 import discord
+
+from idiot.features.economy.items import Item
 
 from . import data, rules, store
 from .data import Fish
@@ -24,8 +26,15 @@ def seasons_text(fish: Fish) -> str:
     return ", ".join(f"{SEASON_EMOJI[s]} {s.title()}" for s in fish.seasons)
 
 
-def catch_embed(result: store.CastResult, bait_left: int, biting: int) -> discord.Embed:
-    footer = f"{SEASON_EMOJI[result.season]} {result.season.title()} · {biting} seasonal fish biting · 🪱 {bait_left} left"
+def tackle_text(tackle: Fish | rules.Tackle) -> str:
+    hook = f"{tackle.hook.title()} hook" if tackle.hook else "No hook"
+    bobber = {"none": "No bobber", "float": "Float", "slip": "Slip bobber", "sinker": "Sinker"}[tackle.bobber]
+    return f"{hook} · {bobber} · {tackle.bait.title()}"
+
+
+def catch_embed(result: store.CastResult, bait_left: int, biting: int, bait: Item) -> discord.Embed:
+    footer = (f"{SEASON_EMOJI[result.season]} {result.season.title()} · {biting} seasonal fish biting · "
+              f"{bait.emoji} {bait_left} {bait.name} left")
     if result.catch is None:
         embed = discord.Embed(title="🎣 Nothing's biting", color=discord.Color.dark_grey(),
                               description="The fish have seen a lot of hooks this hour and are keeping their distance.")
@@ -54,7 +63,8 @@ def catch_embed(result: store.CastResult, bait_left: int, biting: int) -> discor
 def card_embed(fish: Fish, entry: dict | None) -> discord.Embed:
     if entry is None:
         embed = discord.Embed(title="🐟 ??? Not found yet", color=discord.Color.dark_grey())
-        embed.description = f"{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {seasons_text(fish)}"
+        embed.description = (f"{fish.rarity.title()} · {WATER_TEXT[fish.water]} · {seasons_text(fish)}"
+                             f" · Likes {fish.bait}")
         return embed
     golden = " ✨" if entry["golden"] else ""
     embed = discord.Embed(title=f"🐟 {fish.name}{golden}", url=fish.wiki_url or None, color=RARITY_COLOR[fish.rarity])
@@ -65,6 +75,7 @@ def card_embed(fish: Fish, entry: dict | None) -> discord.Embed:
     embed.add_field(name="Caught", value=f"{entry['caught']:,}")
     embed.add_field(name="Golden", value=f"{entry['golden']:,}")
     embed.add_field(name="Record", value=weight_text(entry["record_kg"]))
+    embed.add_field(name="Best tackle", value=tackle_text(fish), inline=False)
     embed.set_footer(text="From Wikipedia (CC BY-SA 4.0) and GBIF.org")
     return embed
 

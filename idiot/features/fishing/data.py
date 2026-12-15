@@ -23,11 +23,12 @@ class Fish:
     kg: float  # typical weight
     weight_source: str
     hook: str
-    bobber: str | None
-    bait: str | None
+    bobber: str  # "none", "float", "slip" or "sinker"
+    bait: str
     fact: str
     wiki_url: str
     gbif_key: int
+    tackle_source: str = ""  # "article", "relatives", "table" or a mix, for each slot
 
 
 def _load() -> tuple[str, dict[str, Fish]]:
