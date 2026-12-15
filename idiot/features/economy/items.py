@@ -81,6 +81,13 @@ MICROCHIP = "microchip"
 DOG_TREATS = "dog_treats"
 CAT_TREATS = "cat_treats"
 
+# Factory materials and goods (see features/factory/). Never sold in /shop:
+# materials only come from /dig, /farm and /hunt, crates only from factories.
+SCRAP_METAL = "scrap_metal"
+TIMBER = "timber"
+LEATHER = "leather"
+CRATE_TIERS = {1: "crate_1", 2: "crate_2", 3: "crate_3"}
+
 
 @dataclass(frozen=True)
 class Item:
@@ -90,6 +97,7 @@ class Item:
     description: str
     price: int
     category: str = CATEGORY_GENERAL
+    buyable: bool = True
 
 
 _CATALOG = [
@@ -216,6 +224,14 @@ _CATALOG = [
         "carry over to a future pet if you ever release this one.",
         2_500, category=CATEGORY_PET,
     ),
+
+    Item(SCRAP_METAL, "Scrap Metal", "🔩", "Found with /dig. Builds and repairs factories.", 0, buyable=False),
+    Item(TIMBER, "Timber", "🪵", "Found with /farm. Builds factories.", 0, buyable=False),
+    Item(LEATHER, "Leather", "🟫", "Found with /hunt. Builds factories.", 0, buyable=False),
+    # The price is what a crate sells for at a calm market (factory/shifts.py's TIER_VALUE).
+    Item(CRATE_TIERS[1], "Crate ★", "📦", "Made in a factory. Sell with /factory sell.", 7, buyable=False),
+    Item(CRATE_TIERS[2], "Crate ★★", "📦", "Made in a factory. Sell with /factory sell.", 10, buyable=False),
+    Item(CRATE_TIERS[3], "Crate ★★★", "📦", "Made in a factory. Sell with /factory sell.", 13, buyable=False),
 ]
 
 ITEMS: dict[str, Item] = {item.id: item for item in _CATALOG}
@@ -228,7 +244,7 @@ def get_item(item_id: str) -> Item | None:
 def format_catalog(category: str | None = None) -> str:
     """All items by default; pass category=CATEGORY_PET (etc.) to filter
     down to just one grouping -- see /pet shop's use of this."""
-    items = [i for i in ITEMS.values() if category is None or i.category == category]
+    items = [i for i in ITEMS.values() if i.buyable and (category is None or i.category == category)]
     return "\n".join(
         f"{item.emoji} **{item.name}** (`{item.id}`) — **{item.price:,}** coins\n{item.description}"
         for item in items

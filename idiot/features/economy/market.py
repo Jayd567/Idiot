@@ -15,7 +15,7 @@ import time
 import uuid
 
 from . import atomic, wallet, inventory, taxes, treasury
-from .items import get_item
+from .items import CRATE_TIERS, get_item
 from .config import ITEM_BUYBACK_FRACTION
 
 
@@ -25,7 +25,7 @@ async def buy_from_shop(redis_client, buyer_id: int, item_id: str, qty: int, gui
     Returns a small result dict on success, or None if the item id is
     unknown, qty isn't positive, or the buyer can't afford it."""
     item = get_item(item_id)
-    if item is None or qty <= 0:
+    if item is None or not item.buyable or qty <= 0:
         return None
     total_price = item.price * qty
     paid = await wallet.debit_wallet(redis_client, buyer_id, total_price)
@@ -49,7 +49,8 @@ async def sell_to_shop(redis_client, seller_id: int, item_id: str, qty: int, gui
     item id is unknown, qty isn't positive, the seller doesn't own that
     many, or the treasury can't currently cover the payout."""
     item = get_item(item_id)
-    if item is None or qty <= 0:
+    # Crates go through /factory sell, whose price moves with supply.
+    if item is None or qty <= 0 or item_id in CRATE_TIERS.values():
         return None
     taken = await inventory.remove_item(redis_client, seller_id, item_id, qty)
     if not taken:

@@ -77,11 +77,20 @@ The Servers page lists every server Idiot is in, with totals across all of them.
 | Money | `/balance` `/work` `/beg` `/pay` `/rob` `/crime` `/bank` `/richest` `/ecostatus` |
 | Items | `/shop` `/inventory` `/use` `/sell` `/buy` `/listings` `/cancel` |
 | Activities | `/hunt` `/dig` `/farm` |
+| Factories | `/factory` `/monopoly` `/monopolies` |
 | Gambling | `/coinflip` `/slots` `/roulette` `/blackjack` `/scratch` `/horserace` |
 | Games | `/minesweeper` `/sokoban` `/memory` `/trivia` `/simon` `/wordle` |
 | Investing | `/crypto` `/meme` `/launchpad` |
 | Other | `/pet` `/restaurant` |
 | Mods only | `/case` `/reasoning` `/history` `/modlogchannel` `/modstats` `/modsuggestions` `/resethistory` `/lockdown` |
+
+### Factories
+
+A factory makes crates while you're away. Build a Small one for 7,500 coins with `/factory build`, then pay a crew's wages and supplies and start a 2, 4, 6 or 8 hour shift. Short shifts make fewer, better crates and earn the most per coin spent. Long shifts make more but tire the crew, so their next shift starts worse unless they rest. Factories sometimes break down mid-shift and stop until you `/factory repair` them.
+
+Collect the crates and sell them with one button. The price dips when lots of crates are sold at once and recovers over a couple of hours. Upgrading to Medium or Large takes Scrap Metal, Timber and Leather, which turn up now and then from `/dig`, `/farm` and `/hunt`.
+
+Two players can merge their factories with `/monopoly invite` for a bigger crew, 15% more crates and a steadier price. The crates are split by what each of them paid toward shifts.
 
 ## How it works
 

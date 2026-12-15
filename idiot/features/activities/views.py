@@ -7,6 +7,8 @@ import discord
 
 from . import hunting, digging, farming
 from idiot.features.games import payout  # the shared "pay like /work" faucet path -- see games/payout.py
+from idiot.features.economy.items import LEATHER, SCRAP_METAL, TIMBER
+from idiot.features.factory import materials
 from .config import (
     HUNT_SPOT_COUNT,
     HUNT_VIEW_TIMEOUT_SECONDS,
@@ -17,11 +19,19 @@ from .config import (
 )
 
 
+async def _material_note(redis_client, user_id: int, item_id: str) -> str:
+    """A line for the result message if a factory material turned up too."""
+    if await materials.maybe_drop(redis_client, user_id, item_id):
+        return "\n" + materials.found_line(item_id)
+    return ""
+
+
 # --- Hunting -------------------------------------------------------------
 
 class _HuntSpotButton(discord.ui.Button):
     def __init__(self, index: int):
-        super().__init__(style=discord.ButtonStyle.secondary, label="🌳", row=0)
+        # Discord fits at most 5 buttons in a row, so the spots go in rows of 3.
+        super().__init__(style=discord.ButtonStyle.secondary, label="🌳", row=index // 3)
         self.spot_index = index
 
     async def callback(self, interaction: discord.Interaction):
@@ -92,6 +102,7 @@ class HuntView(discord.ui.View):
         else:
             desc = f"{catch.emoji} **{catch.label}**! But the treasury/quota couldn't cover a payout right now."
             color = discord.Color.gold()
+        desc += await _material_note(self.redis_client, self.owner_id, LEATHER)
 
         embed = self.embed()
         embed.description = desc
@@ -185,6 +196,7 @@ class DigView(discord.ui.View):
         else:
             desc = f"{find.emoji} **{find.label}**! But the treasury/quota couldn't cover a payout right now."
             color = discord.Color.gold()
+        desc += await _material_note(self.redis_client, self.owner_id, SCRAP_METAL)
 
         embed = self.embed()
         embed.description = desc
@@ -270,6 +282,7 @@ class FarmView(discord.ui.View):
         if self.total_reward > 0:
             awarded = await payout.pay_out(self.redis_client, self.owner_id, self.guild_id, self.total_reward)
         desc = f"{note} You earned **{awarded:,}** coins." if awarded else f"{note} No payout available right now."
+        desc += await _material_note(self.redis_client, self.owner_id, TIMBER)
         embed = self.embed(note=desc, color=discord.Color.green() if awarded else discord.Color.dark_grey())
         await interaction.response.edit_message(embed=embed, view=self)
 

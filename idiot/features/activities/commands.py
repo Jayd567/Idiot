@@ -85,13 +85,13 @@ async def hunt_cmd(interaction: discord.Interaction):
         await interaction.followup.send(f"Still resting up. Try again in {_format_seconds(remaining)}.")
         return
 
-    _active_users.add(interaction.user.id)
     view = HuntView(
         owner_id=interaction.user.id,
         redis_client=redis_client,
         guild_id=interaction.guild.id,
         on_finish=lambda: _release(interaction.user.id),
     )
+    _active_users.add(interaction.user.id)
     message = await interaction.followup.send(embed=view.embed(), view=view)
     view.message = message
 
@@ -121,13 +121,13 @@ async def dig_cmd(interaction: discord.Interaction):
         await interaction.followup.send(f"Still resting up. Try again in {_format_seconds(remaining)}.")
         return
 
-    _active_users.add(interaction.user.id)
     view = DigView(
         owner_id=interaction.user.id,
         redis_client=redis_client,
         guild_id=interaction.guild.id,
         on_finish=lambda: _release(interaction.user.id),
     )
+    _active_users.add(interaction.user.id)
     message = await interaction.followup.send(embed=view.embed(), view=view)
     view.message = message
 
@@ -157,13 +157,13 @@ async def farm_cmd(interaction: discord.Interaction):
         await interaction.followup.send(f"Still resting up. Try again in {_format_seconds(remaining)}.")
         return
 
-    _active_users.add(interaction.user.id)
     view = FarmView(
         owner_id=interaction.user.id,
         redis_client=redis_client,
         guild_id=interaction.guild.id,
         on_finish=lambda: _release(interaction.user.id),
     )
+    _active_users.add(interaction.user.id)
     message = await interaction.followup.send(embed=view.embed(), view=view)
     view.message = message
 

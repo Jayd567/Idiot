@@ -29,6 +29,7 @@ FEATURES = (
     "idiot.features.restaurant.commands",
     "idiot.features.pets.commands",
     "idiot.features.activities.commands",
+    "idiot.features.factory.commands",
     "idiot.moderation.commands",
 )
 
