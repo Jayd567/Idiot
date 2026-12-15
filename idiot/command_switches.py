@@ -25,7 +25,10 @@ def group_for(interaction: discord.Interaction) -> str | None:
 
 async def check(interaction: discord.Interaction) -> bool:
     group = group_for(interaction)
-    if group is None or settings.guild_get(interaction.guild_id, f"group_{group}"):
+    # A feature without a dashboard switch (/tutorial) is always on.
+    if group is None or f"group_{group}" not in settings.GUILD_FIELDS:
+        return True
+    if settings.guild_get(interaction.guild_id, f"group_{group}"):
         return True
     # Autocomplete can't be answered with a message.
     if interaction.type is discord.InteractionType.application_command:
