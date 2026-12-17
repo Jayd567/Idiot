@@ -26,6 +26,7 @@ from .config import (
     CARE_ACTION_COOLDOWN_HOURS,
     STAT_DECAY_HOURS,
     ABANDON_GRACE_HOURS,
+    HOME_HAPPINESS_SLOWDOWN,
 )
 from .items import CARE_ITEMS
 
@@ -44,6 +45,12 @@ class PetRecord:
     washed_at: float
     played_at: float
     chipped: bool = False
+    sheltered: bool = False  # the owner has a house
+
+    def decay_hours(self, stat: str) -> float:
+        if stat == "happiness" and self.sheltered:
+            return STAT_DECAY_HOURS * HOME_HAPPINESS_SLOWDOWN
+        return STAT_DECAY_HOURS
 
     @property
     def species(self):
@@ -68,6 +75,9 @@ async def _read_record(redis_client, user_id: int) -> PetRecord | None:
         washed_at=float(data.get("washed_at", 0)),
         played_at=float(data.get("played_at", 0)),
         chipped=data.get("chipped") == "1",
+        # housing/ depends on pets/, not the other way round, so this reads
+        # the house key directly instead of importing housing.store.
+        sheltered=bool(await redis_client.exists(f"housing:house:{user_id}")),
     )
 
 
@@ -79,9 +89,9 @@ def compute_stats(record: PetRecord, now: float) -> dict[str, int]:
     if record.species.maintenance_free:
         return {"hunger": 100, "cleanliness": 100, "happiness": 100}
 
-    def _decayed(last_at: float) -> int:
+    def _decayed(last_at: float, stat: str) -> int:
         elapsed_hours = max(0.0, (now - last_at) / 3600.0)
-        remaining = 100.0 * (1.0 - elapsed_hours / STAT_DECAY_HOURS)
+        remaining = 100.0 * (1.0 - elapsed_hours / record.decay_hours(stat))
         # round(), not int()/truncation -- a pet fed a fraction of a
         # second ago should read 100, not 99, and one right on the edge
         # of hitting 0 should still round down to 0 rather than clinging
@@ -89,9 +99,9 @@ def compute_stats(record: PetRecord, now: float) -> dict[str, int]:
         return max(0, min(100, round(remaining)))
 
     return {
-        "hunger": _decayed(record.fed_at),
-        "cleanliness": _decayed(record.washed_at),
-        "happiness": _decayed(record.played_at),
+        "hunger": _decayed(record.fed_at, "hunger"),
+        "cleanliness": _decayed(record.washed_at, "cleanliness"),
+        "happiness": _decayed(record.played_at, "happiness"),
     }
 
 
@@ -103,10 +113,9 @@ def _abandonment_reason(record: PetRecord, now: float) -> str | None:
     how neglected -- that's the whole point of the item."""
     if record.species.maintenance_free or record.chipped:
         return None
-    abandon_after_seconds = (STAT_DECAY_HOURS + ABANDON_GRACE_HOURS) * 3600.0
     checks = (("hunger", record.fed_at), ("cleanliness", record.washed_at), ("happiness", record.played_at))
     for label, last_at in checks:
-        if now - last_at >= abandon_after_seconds:
+        if now - last_at >= (record.decay_hours(label) + ABANDON_GRACE_HOURS) * 3600.0:
             return label
     return None
 
@@ -135,6 +144,16 @@ async def get_pet(redis_client, user_id: int) -> tuple[PetRecord | None, str | N
         return None, message
     return record, None
 
+
+
+async def tend(redis_client, user_id: int, now: float) -> bool:
+    """Feeds, washes and plays with the pet all at once, skipping the usual
+    cooldowns (a house's Robot Maid does this). False if there's no pet."""
+    record, _departure_message = await get_pet(redis_client, user_id)
+    if record is None:
+        return False
+    await redis_client.hset(_pet_key(user_id), mapping={"fed_at": now, "washed_at": now, "played_at": now})
+    return True
 
 @dataclass
 class AdoptResult:

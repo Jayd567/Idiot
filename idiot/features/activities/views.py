@@ -3,12 +3,19 @@ digging.py, farming.py) into actual clickable Discord messages. This
 file (and commands.py) are the only places in activities/ that import
 discord.py.
 """
+import time
+
 import discord
 
 from . import hunting, digging, farming
+from idiot.features.economy import buffs as economy_buffs
 from idiot.features.games import payout  # the shared "pay like /work" faucet path -- see games/payout.py
 from idiot.features.economy.items import LEATHER, SCRAP_METAL, TIMBER
 from idiot.features.factory import materials
+try:
+    from idiot.features.housing import store as housing_store
+except Exception:
+    housing_store = None
 from .config import (
     HUNT_SPOT_COUNT,
     HUNT_VIEW_TIMEOUT_SECONDS,
@@ -89,8 +96,21 @@ class HuntView(discord.ui.View):
                 btn.style = discord.ButtonStyle.success if found.max_reward > 0 else discord.ButtonStyle.secondary
 
         reward_base = catch.roll_reward()
+        if reward_base > 0 and housing_store is not None \
+                and await housing_store.kitchen_fits(self.redis_client, self.owner_id, catch.label):
+            cook_view = CookView(self.owner_id, self.redis_client, self.guild_id, catch, reward_base)
+            embed = self.embed()
+            embed.description = (f"{catch.emoji} **{catch.label}**! Sell it, or take it home to your kitchen "
+                                 f"and eat it for shorter cooldowns."
+                                 + await _material_note(self.redis_client, self.owner_id, LEATHER))
+            embed.color = discord.Color.green()
+            await interaction.response.edit_message(embed=embed, view=cook_view)
+            cook_view.message = getattr(interaction, "message", None)
+            return
+
         awarded = 0
         if reward_base > 0:
+            reward_base = await economy_buffs.apply_rested_boost(self.redis_client, self.owner_id, reward_base, time.time())
             awarded = await payout.pay_out(self.redis_client, self.owner_id, self.guild_id, reward_base)
 
         if reward_base <= 0:
@@ -119,6 +139,83 @@ class HuntView(discord.ui.View):
                 pass
 
 
+
+class CookView(discord.ui.View):
+    """After a hunt, for someone whose kitchen fits the catch: sell it like
+    normal, or cook and eat it for shorter cooldowns. Sells by itself if
+    nobody picks."""
+
+    def __init__(self, owner_id: int, redis_client, guild_id: int, catch: hunting.Catch, reward_base: int):
+        super().__init__(timeout=HUNT_VIEW_TIMEOUT_SECONDS)
+        self.owner_id = owner_id
+        self.redis_client = redis_client
+        self.guild_id = guild_id
+        self.catch = catch
+        self.reward_base = reward_base
+        self.done = False
+        self.message: discord.Message | None = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("This isn't your hunt.", ephemeral=True)
+            return False
+        return True
+
+    def _close(self) -> None:
+        self.done = True
+        for item in self.children:
+            item.disabled = True
+        self.stop()
+
+    async def _sell_embed(self) -> discord.Embed:
+        amount = await economy_buffs.apply_rested_boost(self.redis_client, self.owner_id, self.reward_base, time.time())
+        awarded = await payout.pay_out(self.redis_client, self.owner_id, self.guild_id, amount)
+        if awarded:
+            return discord.Embed(title="🔫 Hunting", color=discord.Color.green(),
+                                 description=f"{self.catch.emoji} Sold the **{self.catch.label}** for **{awarded:,}** coins.")
+        return discord.Embed(title="🔫 Hunting", color=discord.Color.gold(),
+                             description=f"{self.catch.emoji} **{self.catch.label}**! But the treasury/quota "
+                                         f"couldn't cover a payout right now.")
+
+    @discord.ui.button(label="Sell", style=discord.ButtonStyle.success)
+    async def sell(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.done:
+            await interaction.response.defer()
+            return
+        self._close()
+        await interaction.response.edit_message(embed=await self._sell_embed(), view=self)
+
+    @discord.ui.button(label="Cook it", style=discord.ButtonStyle.primary)
+    async def cook(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.done:
+            await interaction.response.defer()
+            return
+        self._close()
+        try:
+            cut, seconds = await housing_store.cook(self.redis_client, self.owner_id, self.catch.label, time.time())
+        except housing_store.Refused:
+            # The kitchen changed since the hunt (moved, sold): sell it instead.
+            await interaction.response.edit_message(embed=await self._sell_embed(), view=self)
+            return
+        hours = seconds // 3_600
+        embed = discord.Embed(
+            title="🍖 Dinner at home", color=discord.Color.orange(),
+            description=f"{self.catch.emoji} You cooked the **{self.catch.label}** and ate well. Cooldowns on "
+                        f"/work, /beg, /crime, /hunt, /dig and /farm are {cut:.0%} shorter for "
+                        f"{hours} hour{'s' if hours != 1 else ''}.")
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    async def on_timeout(self) -> None:
+        if self.done:
+            return
+        self._close()
+        embed = await self._sell_embed()
+        if self.message is not None:
+            try:
+                await self.message.edit(embed=embed, view=self)
+            except Exception:
+                pass
+
 # --- Digging ---------------------------------------------------------------
 
 class _DigSpotButton(discord.ui.Button):
@@ -131,13 +228,14 @@ class _DigSpotButton(discord.ui.Button):
 
 
 class DigView(discord.ui.View):
-    def __init__(self, owner_id: int, redis_client, guild_id: int, on_finish=None):
+    def __init__(self, owner_id: int, redis_client, guild_id: int, on_finish=None, perks=None):
         super().__init__(timeout=DIG_VIEW_TIMEOUT_SECONDS)
         self.owner_id = owner_id
         self.redis_client = redis_client
         self.guild_id = guild_id
         self.on_finish = on_finish
-        self.game = digging.DigGame()
+        self.bonus = perks.dig_bonus if perks else 0.0
+        self.game = digging.DigGame(spot_finds=digging.roll(better=bool(perks and perks.toolshed)))
         self.finished = False
         self.message: discord.Message | None = None
         self._buttons = [
@@ -185,6 +283,8 @@ class DigView(discord.ui.View):
         reward_base = find.roll_reward()
         awarded = 0
         if reward_base > 0:
+            reward_base = round(reward_base * (1 + self.bonus))
+            reward_base = await economy_buffs.apply_rested_boost(self.redis_client, self.owner_id, reward_base, time.time())
             awarded = await payout.pay_out(self.redis_client, self.owner_id, self.guild_id, reward_base)
 
         if reward_base <= 0:
@@ -233,13 +333,14 @@ class _FarmCashOutButton(discord.ui.Button):
 
 
 class FarmView(discord.ui.View):
-    def __init__(self, owner_id: int, redis_client, guild_id: int, on_finish=None):
+    def __init__(self, owner_id: int, redis_client, guild_id: int, on_finish=None, perks=None):
         super().__init__(timeout=FARM_VIEW_TIMEOUT_SECONDS)
         self.owner_id = owner_id
         self.redis_client = redis_client
         self.guild_id = guild_id
         self.on_finish = on_finish
-        self.game = farming.FarmGame()
+        self.bonus = perks.farm_bonus if perks else 0.0
+        self.game = farming.FarmGame(plot_crops=farming.roll(better=bool(perks and perks.greenhouse)))
         self.finished = False
         self.total_reward = 0
         self.message: discord.Message | None = None
@@ -280,7 +381,9 @@ class FarmView(discord.ui.View):
         self._disable_all()
         awarded = 0
         if self.total_reward > 0:
-            awarded = await payout.pay_out(self.redis_client, self.owner_id, self.guild_id, self.total_reward)
+            total = round(self.total_reward * (1 + self.bonus))
+            total = await economy_buffs.apply_rested_boost(self.redis_client, self.owner_id, total, time.time())
+            awarded = await payout.pay_out(self.redis_client, self.owner_id, self.guild_id, total)
         desc = f"{note} You earned **{awarded:,}** coins." if awarded else f"{note} No payout available right now."
         desc += await _material_note(self.redis_client, self.owner_id, TIMBER)
         embed = self.embed(note=desc, color=discord.Color.green() if awarded else discord.Color.dark_grey())

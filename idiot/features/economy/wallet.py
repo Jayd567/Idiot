@@ -6,7 +6,7 @@ matched by a treasury credit or another wallet's credit (a sink, a tax,
 or a transfer). See treasury.py's module docstring for the exact
 invariant this whole package maintains.
 """
-from . import atomic
+from . import atomic, hot
 
 LEADERBOARD_KEY = "economy:leaderboard"
 
@@ -47,6 +47,7 @@ async def debit_wallet(redis_client, user_id: int, amount: int) -> bool:
     async with atomic.lock_for(_wallet_key(user_id)):
         debited = await atomic.try_debit(redis_client, _wallet_key(user_id), amount)
         if debited:
+            await hot.after_debit(redis_client, user_id, amount)
             await _sync_leaderboard(redis_client, user_id)
         return debited
 
@@ -57,15 +58,19 @@ async def force_debit(redis_client, user_id: int, amount: int) -> None:
     async with atomic.lock_for(_wallet_key(user_id)):
         balance = await get_balance(redis_client, user_id)
         await redis_client.set(_wallet_key(user_id), balance - amount)
+        await hot.after_debit(redis_client, user_id, amount)
         await _sync_leaderboard(redis_client, user_id)
 
 
-async def transfer(redis_client, from_user_id: int, to_user_id: int, amount: int) -> bool:
+async def transfer(redis_client, from_user_id: int, to_user_id: int, amount: int, all_hot: bool = False) -> bool:
     """A player-to-player move (e.g. /pay, or a successful /rob) -- never
     touches the treasury, coins just change hands. Locks both wallets in
     a fixed order (lowest user id first) regardless of who's paying whom,
     so two simultaneous transfers between the same two people can never
-    deadlock waiting on each other's locks."""
+    deadlock waiting on each other's locks.
+
+    `all_hot` makes the whole amount hot money for the receiver (a
+    successful /rob); otherwise only the sender's hot share stays hot."""
     if amount <= 0:
         return False
     first_id, second_id = sorted((from_user_id, to_user_id))
@@ -75,6 +80,9 @@ async def transfer(redis_client, from_user_id: int, to_user_id: int, amount: int
             if not debited:
                 return False
             await atomic.credit(redis_client, _wallet_key(to_user_id), amount)
+            # Hot coins stay hot in the new wallet, or /pay would clean them.
+            hot_share = await hot.after_debit(redis_client, from_user_id, amount)
+            await hot.add(redis_client, to_user_id, amount if all_hot else hot_share)
             await _sync_leaderboard(redis_client, from_user_id)
             await _sync_leaderboard(redis_client, to_user_id)
             return True

@@ -596,16 +596,20 @@ class _WordleGuessButton(discord.ui.Button):
 
 
 class WordleView(discord.ui.View):
-    def __init__(self, owner_id: int, redis_client, guild_id: int, secret: str, on_finish=None):
+    def __init__(self, owner_id: int, redis_client, guild_id: int, secret: str, coloredbg: bool, on_finish=None):
         super().__init__(timeout=_SIMON_VIEW_TIMEOUT_SECONDS)
         self.owner_id = owner_id
         self.redis_client = redis_client
         self.guild_id = guild_id
         self.secret = secret
+        self.coloredbg = coloredbg
         self.on_finish = on_finish
         self.guesses: list[tuple[str, list[str]]] = []
         self.finished = False
         self.message: discord.Message | None = None
+        self.yellow = "[48;2;181;159;59m"
+        self.green = "[48;2;83;141;78m"
+        self.black = "[48;2;18;18;19m"
         self.add_item(_WordleGuessButton())
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -625,10 +629,23 @@ class WordleView(discord.ui.View):
 
     def embed(self, note: str | None = None, color: discord.Color | None = None) -> discord.Embed:
         e = discord.Embed(title="🟩 Wordle", color=color or discord.Color.blurple())
-        lines = [
-            f"{''.join(_WORDLE_FEEDBACK_EMOJI[tag] for tag in feedback)}  `{guess}`"
-            for guess, feedback in self.guesses
-        ]
+        if self.coloredbg == False:
+            lines = [
+                f"{''.join(_WORDLE_FEEDBACK_EMOJI[tag] for tag in feedback)}  `{guess}`"
+                for guess, feedback in self.guesses
+            ]
+        elif self.guesses:
+            lines = []
+            for guess, feedback in self.guesses:
+                listguess = list(guess)
+                for i, color in enumerate(feedback):
+                    listguess.insert(i*2, vars(self).get(color))
+                lines.append(''.join(listguess))
+            lines.insert(0, "```ansi")
+            lines.append("[0m```")
+        else:
+            lines = []
+
         e.description = "\n".join(lines) if lines else "No guesses yet -- click Guess to start."
         footer = f"Guess {len(self.guesses)}/{WORDLE_MAX_GUESSES}"
         if note:

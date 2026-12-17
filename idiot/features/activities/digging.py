@@ -37,6 +37,12 @@ DIG_TABLE = [
 _WEIGHTS = [f.weight for f in DIG_TABLE]
 
 
+def roll(better: bool = False, rng: random.Random | None = None) -> list:
+    """A fresh grid. `better` (a house toolshed) makes "Just dirt" half as common."""
+    weights = [entry.weight / 2 if better and entry.label == "Just dirt" else entry.weight for entry in DIG_TABLE]
+    return (rng or random).choices(DIG_TABLE, weights=weights, k=GRID_SIZE)
+
+
 @dataclass
 class DigGame:
     spot_finds: list = field(default_factory=lambda: random.choices(DIG_TABLE, weights=_WEIGHTS, k=GRID_SIZE))
