@@ -52,7 +52,7 @@ def _today_key(guild_id: int, now: float) -> str:
 
 def _day_list(now: float, days: int) -> list[str]:
     today = datetime.date.fromtimestamp(now)
-    return [(today - datetime.timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
+    return ((today - datetime.timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1))
 
 
 async def record_case(redis, guild_id: int, user_id: int, action: str, confidence: float, category: str, now: float) -> None:
@@ -115,10 +115,10 @@ async def read_days(redis, guild_id: int, now: float, days: int = DAYS) -> list[
     """Oldest first."""
     day_list = _day_list(now, days)
     hashes = await asyncio.gather(*(redis.hgetall(day_key(guild_id, day)) for day in day_list))
-    return [
+    return (
         (day, {_decode(field): float(_decode(value)) for field, value in fields.items()})
         for day, fields in zip(day_list, hashes)
-    ]
+    )
 
 
 async def user_score(redis, guild_id: int, user_id: int, now: float) -> float:
@@ -128,10 +128,10 @@ async def user_score(redis, guild_id: int, user_id: int, now: float) -> float:
 
 
 def daily_actions(days_data) -> list[dict]:
-    return [
+    return (
         {"day": day, **{action: int(fields.get(f"a:{action}", 0)) for action in ACTION_WEIGHTS}}
         for day, fields in days_data
-    ]
+    )
 
 
 def category_totals(days_data) -> list[dict]:
@@ -161,7 +161,7 @@ def ranking(days_data) -> list[dict]:
 
 async def forget_user(redis, guild_id: int, user_id: int, now: float) -> None:
     """Clears one member's fields. The server's totals keep their cases."""
-    fields = [f"u:{user_id}:{kind}" for kind in (*USER_FIELDS, "score")]
+    fields = (f"u:{user_id}:{kind}" for kind in (*USER_FIELDS, "score"))
     await asyncio.gather(*(
         redis.hdel(day_key(guild_id, day), *fields)
         for day in _day_list(now, KEEP_SECONDS // 86400)
