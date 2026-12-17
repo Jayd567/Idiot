@@ -16,7 +16,7 @@ Retune them directly in this file if the balance ever needs adjusting.
 import random
 from dataclasses import dataclass
 
-from . import fines, wallet, treasury, quotas, buffs
+from . import fines, wallet, treasury, quotas, buffs, hot
 from .config import CRIME_COOLDOWN_SECONDS
 
 
@@ -101,7 +101,7 @@ async def attempt_crime(redis_client, user_id: int, guild_id: int, crime_key: st
     # /rob: a busted attempt shouldn't be free to instantly retry (with
     # this crime or a different one), or the cooldown wouldn't mean
     # anything.
-    await redis_client.set(cooldown_key, "1", ex=CRIME_COOLDOWN_SECONDS)
+    await redis_client.set(cooldown_key, "1", ex=await buffs.cooldown_seconds(redis_client, user_id, CRIME_COOLDOWN_SECONDS))
 
     if random.random() < definition.success_chance:
         base_reward = random.randint(definition.min_reward, definition.max_reward)
@@ -126,6 +126,7 @@ async def attempt_crime(redis_client, user_id: int, guild_id: int, crime_key: st
             )
 
         await wallet.credit_wallet(redis_client, user_id, reward)
+        await hot.add(redis_client, user_id, reward)
         return CrimeResult(
             outcome="success", crime_label=definition.label, amount=reward,
             flavor=random.choice(_SUCCESS_FLAVOR),

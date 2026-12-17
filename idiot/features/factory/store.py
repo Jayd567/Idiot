@@ -10,6 +10,7 @@ below take any record with the `Works` fields, not just a Factory.
 import json
 import math
 import random
+import time
 from dataclasses import asdict, dataclass, field
 
 from idiot.features.economy import atomic, inventory, treasury, wallet
@@ -18,6 +19,12 @@ from idiot.features.economy.items import CRATE_TIERS, SCRAP_METAL
 from . import modifier_list, shifts
 from .config import REPAIR_FRACTION, REPAIR_MIN
 from .modifiers import Context, Effects, resolve
+
+try:  # a house workbench repairs factories (see _auto_repair)
+    from idiot.features.housing import store as housing_store
+    from idiot.features.housing.config import WORKBENCH_DISCOUNT
+except Exception:
+    housing_store = None
 
 
 class Refused(Exception):
@@ -107,9 +114,33 @@ def from_json(cls, raw):
     return cls(**data)
 
 
-async def load(redis_client, owner_id: int) -> Factory | None:
+async def load(redis_client, owner_id: int, now: float | None = None) -> Factory | None:
     raw = await redis_client.get(key(owner_id))
-    return None if raw is None else from_json(Factory, raw)
+    if raw is None:
+        return None
+    factory = from_json(Factory, raw)
+    await _auto_repair(redis_client, factory, time.time() if now is None else now)
+    return factory
+
+
+async def _auto_repair(redis_client, factory: Factory, now: float) -> None:
+    """A house workbench fixes a broken-down factory the moment it breaks,
+    for less than a normal repair, so the shift never sits idle. Only for a
+    factory on its own (a monopoly's shift is shared), and only if the owner
+    can pay; otherwise it waits for /factory repair like before."""
+    shift = factory.shift
+    if housing_store is None or factory.monopoly_id or shift is None or shift.repaired_at is not None:
+        return
+    if progress(factory, now).state != "broken":
+        return
+    if not await housing_store.has_upgrade(redis_client, factory.owner_id, "workbench"):
+        return
+    coins = round(repair_cost(factory, now) * (1 - WORKBENCH_DISCOUNT))
+    if not await wallet.debit_wallet(redis_client, factory.owner_id, coins):
+        return
+    await treasury.deposit_to_treasury(redis_client, coins)
+    shift.repaired_at = shift.start + shift.breakdown_at
+    await save(redis_client, factory)
 
 
 async def save(redis_client, factory: Factory) -> None:

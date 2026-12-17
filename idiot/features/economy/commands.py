@@ -10,11 +10,12 @@ Discord interaction for every test, and keeps this file itself thin
 """
 import logging
 import random
+import time
 
 import discord
 from discord import app_commands
 
-from . import atomic, treasury, wallet, bank, quotas, taxes, fines, robbery, market, inventory, vault_drops, buffs
+from . import atomic, treasury, wallet, bank, hot, payout_log, quotas, taxes, fines, robbery, market, inventory, vault_drops, buffs
 from . import crime as crime_module  # aliased: the /crime command's own parameter is also named "crime"
 
 # pets/ depends on economy/ (for the maul-fine wallet/treasury move), not
@@ -89,7 +90,7 @@ async def _check_cooldown(redis_client, prefix: str, user_id: int, seconds: int)
     ttl = await redis_client.ttl(key)
     if ttl and ttl > 0:
         return ttl
-    await redis_client.set(key, "1", ex=seconds)
+    await redis_client.set(key, "1", ex=await buffs.cooldown_seconds(redis_client, user_id, seconds))
     return None
 
 
@@ -159,6 +160,7 @@ async def work(interaction: discord.Interaction):
         return
 
     await wallet.credit_wallet(redis_client, interaction.user.id, reward)
+    await payout_log.record(redis_client, reward, time.time())
 
     await interaction.followup.send(f"💼 You worked a shift and earned **{reward:,}** coins.")
 
@@ -528,6 +530,14 @@ class BankGroup(app_commands.Group):
             return
         moved = await bank.deposit(redis_client, interaction.user.id, amount)
         if not moved:
+            held = await bank.deposit_refusal(redis_client, interaction.user.id, amount)
+            if held:
+                await interaction.followup.send(
+                    f"The bank won't take crime money. **{held:,}** of your wallet is hot -- "
+                    f"spend it or keep it in a house safe. You can deposit up to "
+                    f"**{await hot.bankable(redis_client, interaction.user.id):,}**."
+                )
+                return
             await interaction.followup.send(f"You don't have {amount:,} coins in your wallet.")
             return
         bal = await bank.get_balance(redis_client, interaction.user.id)

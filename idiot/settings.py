@@ -131,7 +131,7 @@ FIELDS = {
     "weekly_cap_usd": Field(4.0, _between(0, 70)),
 }
 
-GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities", "factory", "fishing")
+GROUPS = ("economy", "games", "gambling", "crypto", "meme", "restaurant", "pets", "activities", "factory", "fishing", "housing")
 
 TTS_VOICES = (
     "en-US-GuyNeural", "en-US-ChristopherNeural", "en-US-EricNeural", "en-US-AriaNeural",

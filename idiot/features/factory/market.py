@@ -7,7 +7,7 @@ up whenever someone looks at it.
 """
 import math
 
-from idiot.features.economy import atomic, inventory, price_impact
+from idiot.features.economy import atomic, inventory, payout_log, price_impact
 from idiot.features.economy.items import CRATE_TIERS
 from idiot.features.games import payout
 
@@ -67,6 +67,7 @@ async def sell(redis_client, user_id: int, guild_id: int, crates: dict[int, int]
                 await inventory.add_item(redis_client, user_id, CRATE_TIERS[tier], count)
                 break
             await price_impact.apply_trade(redis_client, MARKET, user_id, [leg], count, "sell")
+            await payout_log.record(redis_client, coins, now)
             paid += coins
     return paid
 

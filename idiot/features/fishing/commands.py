@@ -43,6 +43,14 @@ async def _open(interaction: discord.Interaction):
     return redis_client
 
 
+async def _has_aquarium(redis_client, user_id: int) -> bool:
+    try:
+        from idiot.features.housing import store as housing_store
+    except Exception:
+        return False
+    return await housing_store.has_aquarium(redis_client, user_id)
+
+
 def _plain(text: str) -> str:
     """Lowercase without accents, for matching what people type."""
     return "".join(ch for ch in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(ch))
@@ -80,7 +88,8 @@ async def fish_cmd(interaction: discord.Interaction, water: app_commands.Choice[
     if result.catch is None:
         await interaction.followup.send(embed=embed)
         return
-    view = CatchView(redis_client, interaction.user.id, interaction.guild.id, result.catch_id)
+    view = CatchView(redis_client, interaction.user.id, interaction.guild.id, result.catch_id,
+                     aquarium=await _has_aquarium(redis_client, interaction.user.id))
     view.message = await interaction.followup.send(embed=embed, view=view)
 
 

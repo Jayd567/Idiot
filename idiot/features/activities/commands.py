@@ -6,15 +6,23 @@ thing this package needs from economy/ beyond the shared Redis client
 and games.payout's faucet path.
 """
 import logging
+import time
 
 import discord
 from discord import app_commands
 
 from idiot.features.economy import atomic as economy_atomic
+from idiot.features.economy import buffs as economy_buffs
 from idiot.features.economy import inventory as economy_inventory
 from idiot.features.economy.items import get_item, HUNTING_RIFLE, SHOVEL, FARMING_HOE
 from .views import HuntView, DigView, FarmView
 from .config import HUNT_COOLDOWN_SECONDS, DIG_COOLDOWN_SECONDS, FARM_COOLDOWN_SECONDS
+
+try:
+    from idiot.features.housing import store as housing_store
+    from idiot.features.housing.config import GREENHOUSE_FARM_COOLDOWN
+except Exception:
+    housing_store = None
 
 log = logging.getLogger("claude-bot")
 
@@ -32,13 +40,21 @@ async def _check_cooldown(redis_client, prefix: str, user_id: int, seconds: int)
     ttl = await redis_client.ttl(key)
     if ttl and ttl > 0:
         return ttl
-    await redis_client.set(key, "1", ex=seconds)
+    await redis_client.set(key, "1", ex=await economy_buffs.cooldown_seconds(redis_client, user_id, seconds))
     return None
 
 
 def _format_seconds(total_seconds: int) -> str:
     minutes, seconds = divmod(max(0, int(total_seconds)), 60)
     return f"{minutes}m {seconds}s" if minutes else f"{seconds}s"
+
+
+async def _house_perks(redis_client, user_id: int):
+    """What the player's house adds to /farm and /dig (greenhouse, toolshed,
+    Robot Maid), or None without one."""
+    if housing_store is None:
+        return None
+    return await housing_store.perks(redis_client, user_id, time.time())
 
 
 def _release(user_id: int):
@@ -116,6 +132,7 @@ async def dig_cmd(interaction: discord.Interaction):
     if not await _require_tool(interaction, redis_client, SHOVEL):
         return
 
+    perks = await _house_perks(redis_client, interaction.user.id)
     remaining = await _check_cooldown(redis_client, "dig", interaction.user.id, DIG_COOLDOWN_SECONDS)
     if remaining is not None:
         await interaction.followup.send(f"Still resting up. Try again in {_format_seconds(remaining)}.")
@@ -126,6 +143,7 @@ async def dig_cmd(interaction: discord.Interaction):
         redis_client=redis_client,
         guild_id=interaction.guild.id,
         on_finish=lambda: _release(interaction.user.id),
+        perks=perks,
     )
     _active_users.add(interaction.user.id)
     message = await interaction.followup.send(embed=view.embed(), view=view)
@@ -152,7 +170,9 @@ async def farm_cmd(interaction: discord.Interaction):
     if not await _require_tool(interaction, redis_client, FARMING_HOE):
         return
 
-    remaining = await _check_cooldown(redis_client, "farm", interaction.user.id, FARM_COOLDOWN_SECONDS)
+    perks = await _house_perks(redis_client, interaction.user.id)
+    cooldown = GREENHOUSE_FARM_COOLDOWN if perks and perks.greenhouse else FARM_COOLDOWN_SECONDS
+    remaining = await _check_cooldown(redis_client, "farm", interaction.user.id, cooldown)
     if remaining is not None:
         await interaction.followup.send(f"Still resting up. Try again in {_format_seconds(remaining)}.")
         return
@@ -162,6 +182,7 @@ async def farm_cmd(interaction: discord.Interaction):
         redis_client=redis_client,
         guild_id=interaction.guild.id,
         on_finish=lambda: _release(interaction.user.id),
+        perks=perks,
     )
     _active_users.add(interaction.user.id)
     message = await interaction.followup.send(embed=view.embed(), view=view)

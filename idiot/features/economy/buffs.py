@@ -177,3 +177,60 @@ async def apply_energy_boost(redis_client, user_id: int, amount: int) -> int:
     max_bonus = float(decoded["max_bonus"])
     bonus = min(int(round(amount * fraction)), int(max_bonus))
     return amount + bonus
+
+
+# --- Meals and rest (both set by housing/) ---------------------------------
+
+def _meal_key(user_id: int) -> str:
+    return f"economy:buff:meal:{user_id}"
+
+
+def _rested_key(user_id: int) -> str:
+    return f"economy:buff:rested:{user_id}"
+
+
+async def set_meal(redis_client, user_id: int, cut: float, duration_seconds: int) -> None:
+    """A home-cooked meal: cooldowns on /work, /beg, /crime, /hunt, /dig and
+    /farm are `cut` shorter until it wears off. A new meal replaces the old."""
+    await redis_client.set(_meal_key(user_id), str(cut), ex=duration_seconds)
+
+
+async def meal_cut(redis_client, user_id: int) -> float:
+    raw = await redis_client.get(_meal_key(user_id))
+    return float(economy_atomic.to_str(raw)) if raw else 0.0
+
+
+async def cooldown_seconds(redis_client, user_id: int, base_seconds: int) -> int:
+    return max(1, round(base_seconds * (1 - await meal_cut(redis_client, user_id))))
+
+
+async def set_rested(redis_client, user_id: int, bonus: float, starts_at: float, until: float) -> None:
+    """After a full night's sleep: /hunt, /dig and /farm pay `bonus` more
+    from `starts_at` (when you wake up) until `until`."""
+    key = _rested_key(user_id)
+    await redis_client.hset(key, mapping={"bonus": str(bonus), "starts_at": str(starts_at), "until": str(until)})
+    await redis_client.expireat(key, int(until) + 1)
+
+
+async def clear_rested(redis_client, user_id: int) -> None:
+    await redis_client.delete(_rested_key(user_id))
+
+
+async def rested_until(redis_client, user_id: int, now: float) -> float | None:
+    raw = await redis_client.hgetall(_rested_key(user_id))
+    if not raw:
+        return None
+    data = {economy_atomic.to_str(k): float(economy_atomic.to_str(v)) for k, v in raw.items()}
+    return data["until"] if data["starts_at"] <= now < data["until"] else None
+
+
+async def apply_rested_boost(redis_client, user_id: int, amount: int, now: float) -> int:
+    if amount <= 0:
+        return amount
+    raw = await redis_client.hgetall(_rested_key(user_id))
+    if not raw:
+        return amount
+    data = {economy_atomic.to_str(k): float(economy_atomic.to_str(v)) for k, v in raw.items()}
+    if not data["starts_at"] <= now < data["until"]:
+        return amount
+    return amount + round(amount * data["bonus"])

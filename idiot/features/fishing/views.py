@@ -238,9 +238,25 @@ class _OwnerView(discord.ui.View):
 
 
 class CatchView(_OwnerView):
-    def __init__(self, redis_client, user_id: int, guild_id: int, catch_id: str):
+    def __init__(self, redis_client, user_id: int, guild_id: int, catch_id: str, aquarium: bool = False):
         super().__init__(redis_client, user_id, guild_id)
         self.catch_id = catch_id
+        if aquarium:
+            button = discord.ui.Button(label="Add to aquarium", style=discord.ButtonStyle.primary)
+            button.callback = self._to_aquarium
+            self.add_item(button)
+
+    async def _to_aquarium(self, interaction: discord.Interaction) -> None:
+        # Imported here: housing/ depends on fishing/, not the other way round.
+        from idiot.features.housing import store as housing_store
+
+        try:
+            await housing_store.tank_add(self.redis_client, self.user_id, self.catch_id, time.time())
+        except housing_store.Refused as refused:
+            await interaction.response.send_message(str(refused), ephemeral=True)
+            return
+        self._close()
+        await interaction.response.edit_message(content="🐠 Into your aquarium it goes.", view=self)
 
     @discord.ui.button(label="Sell", style=discord.ButtonStyle.success)
     async def sell(self, interaction: discord.Interaction, button: discord.ui.Button):
