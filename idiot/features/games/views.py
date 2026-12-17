@@ -609,7 +609,7 @@ class WordleView(discord.ui.View):
         self.message: discord.Message | None = None
         self.yellow = "[48;2;181;159;59m"
         self.green = "[48;2;83;141;78m"
-        self.black = "[48;2;58;58;60m"
+        self.black = "[48;2;18;18;19m"
         self.add_item(_WordleGuessButton())
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
