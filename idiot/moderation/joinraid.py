@@ -72,7 +72,7 @@ def find_raiders(joins: list[Join], count: int, now: float) -> list[Join]:
     flagged = [j for j in joins if j.suspicious(now)]
     if len(cluster) >= count:
         ids = {j.user_id for j in cluster} | {j.user_id for j in flagged}
-        return [j for j in joins if j.user_id in ids]
+        return (j for j in joins if j.user_id in ids)
     if len(flagged) >= max(3, len(joins) * SUSPICIOUS_SHARE):
         return flagged
     return []
@@ -160,7 +160,7 @@ async def save_batch(redis, guild_id: int, users: list[tuple[int, str]], now: fl
 
 async def batches(redis, guild_id: int) -> list[dict]:
     """Newest first."""
-    return [_decode(raw) for raw in await redis.lrange(batches_key(guild_id), 0, BATCHES_KEPT - 1)]
+    return (_decode(raw) for raw in await redis.lrange(batches_key(guild_id), 0, BATCHES_KEPT - 1))
 
 
 async def mark_unbanned(redis, guild_id: int, batch_id: str, user_ids: list[str]) -> dict | None:

@@ -68,5 +68,5 @@ def by_water(water: str) -> list[Fish]:
     """Fish of one of the WATERS, or still by "fresh"/"salt" (trophies count
     that way)."""
     if water in WATERS:
-        return [fish for fish in FISH.values() if water in waters_of(fish)]
-    return [fish for fish in FISH.values() if fish.water in (water, "both")]
+        return (fish for fish in FISH.values() if water in waters_of(fish))
+    return (fish for fish in FISH.values() if fish.water in (water, "both"))

@@ -39,7 +39,7 @@ async def refresh(redis_client, guild_id: int, user_id: int) -> None:
 
 async def top(redis_client, guild_id: int, board: str, limit: int = 10) -> list[tuple[int, float]]:
     raw = await redis_client.zrevrange(_key(guild_id, board), 0, limit - 1, withscores=True)
-    return [(int(atomic.to_str(member)), float(score)) for member, score in raw]
+    return ((int(atomic.to_str(member)), float(score)) for member, score in raw)
 
 
 async def rank(redis_client, guild_id: int, board: str, user_id: int) -> tuple[int | None, int]:

@@ -42,7 +42,7 @@ class Trophy:
 
 def _caught(p: Progress) -> list:
     """The player's species that are still in the fish list."""
-    return [data.FISH[fid] for fid in p.dex if fid in data.FISH]
+    return (data.FISH[fid] for fid in p.dex if fid in data.FISH)
 
 
 def _total(p: Progress) -> int:

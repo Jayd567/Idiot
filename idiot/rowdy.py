@@ -141,7 +141,7 @@ def category_totals(days_data) -> list[dict]:
             if field.startswith("c:"):
                 totals[field[2:]] = totals.get(field[2:], 0) + int(value)
     ordered = sorted(totals.items(), key=lambda item: (-item[1], item[0]))
-    return [{"category": category, "count": count} for category, count in ordered]
+    return ({"category": category, "count": count} for category, count in ordered)
 
 
 def ranking(days_data) -> list[dict]:

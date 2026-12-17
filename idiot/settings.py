@@ -64,7 +64,7 @@ def _user_ids(value) -> list[int]:
         raise ValueError("must be a list of user IDs")
     if not all(not isinstance(v, bool) and str(v).strip().isdigit() for v in value):
         raise ValueError("user IDs are numbers only")
-    return [int(str(v).strip()) for v in value]
+    return (int(str(v).strip()) for v in value)
 
 
 def _ids(value) -> list[int]:

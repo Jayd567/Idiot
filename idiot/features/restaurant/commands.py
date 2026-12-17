@@ -25,7 +25,7 @@ async def _item_autocomplete(interaction: discord.Interaction, current: str):
     else:
         candidates = sorted({item for menu in RESTAURANT_MENUS.values() for item in menu})
     matches = [name for name in candidates if current.lower() in name.lower()]
-    return [app_commands.Choice(name=name, value=name) for name in matches[:25]]
+    return (app_commands.Choice(name=name, value=name) for name in matches[:25])
 
 
 async def _require_redis(interaction: discord.Interaction):

@@ -45,4 +45,4 @@ async def decision_id(redis, guild_id: int, number: int) -> str | None:
 async def user_cases(redis, guild_id: int, user_id: int, since: float) -> list[int]:
     """Case numbers since then, oldest first."""
     raw = await redis.zrangebyscore(user_key(guild_id, user_id), since, "+inf")
-    return [int(_text(number)) for number in raw]
+    return (int(_text(number)) for number in raw)

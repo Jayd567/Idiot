@@ -104,11 +104,11 @@ def catch_weight(base_kg: float, size_mult: float, rng: random.Random) -> float:
 
 
 def unlocked(species: int) -> list[str]:
-    return [water for water in data.WATERS if species >= WATER_UNLOCKS[water]]
+    return (water for water in data.WATERS if species >= WATER_UNLOCKS[water])
 
 
 def newly_unlocked(before: int, after: int) -> list[str]:
-    return [water for water in data.WATERS if before < WATER_UNLOCKS[water] <= after]
+    return (water for water in data.WATERS if before < WATER_UNLOCKS[water] <= after)
 
 
 def buddy_weight(buddies: set[str], caught: set[str]) -> Callable[[Fish], float]:

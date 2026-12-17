@@ -71,11 +71,11 @@ def roll_offer(owned: set[str], milestones_hit: int, rng: random.Random = random
 
 async def owned(redis_client, user_id: int) -> list[str]:
     have = {atomic.to_str(raw) for raw in await redis_client.smembers(owned_key(user_id))}
-    return [mod_id for mod_id in MODIFIERS if mod_id in have]
+    return (mod_id for mod_id in MODIFIERS if mod_id in have)
 
 
 async def _waiting(redis_client, user_id: int) -> list[list[str]]:
-    return [json.loads(atomic.to_str(raw)) for raw in await redis_client.lrange(offers_key(user_id), 0, -1)]
+    return (json.loads(atomic.to_str(raw)) for raw in await redis_client.lrange(offers_key(user_id), 0, -1))
 
 
 async def pending_offer(redis_client, user_id: int) -> list[str] | None:
