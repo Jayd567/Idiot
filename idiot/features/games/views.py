@@ -609,7 +609,7 @@ class WordleView(discord.ui.View):
         self.message: discord.Message | None = None
         self.yellow = "[48;2;181;159;59m"
         self.green = "[48;2;83;141;78m"
-        self.black = "[48;2;18;18;19m"
+        self.black = "[48;2;58;58;60m"
         self.add_item(_WordleGuessButton())
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -629,19 +629,22 @@ class WordleView(discord.ui.View):
 
     def embed(self, note: str | None = None, color: discord.Color | None = None) -> discord.Embed:
         e = discord.Embed(title="🟩 Wordle", color=color or discord.Color.blurple())
-        listguess = list(guess)
         if self.coloredbg == False:
             lines = [
                 f"{''.join(_WORDLE_FEEDBACK_EMOJI[tag] for tag in feedback)}  `{guess}`"
                 for guess, feedback in self.guesses
             ]
-        else:
+        elif self.guesses:
+            lines = []
             for guess, feedback in self.guesses:
+                listguess = list(guess)
                 for i, color in enumerate(feedback):
                     listguess.insert(i*2, vars(self).get(color))
                 lines.append(''.join(listguess))
             lines.insert(0, "```ansi")
             lines.append("[0m```")
+        else:
+            lines = []
 
         e.description = "\n".join(lines) if lines else "No guesses yet -- click Guess to start."
         footer = f"Guess {len(self.guesses)}/{WORDLE_MAX_GUESSES}"
