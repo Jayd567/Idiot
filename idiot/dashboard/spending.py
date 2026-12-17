@@ -23,7 +23,7 @@ def _name(client, user_id: int) -> str:
 def _settings_for_page() -> dict:
     values = settings.current()
     # User IDs go out as strings: JavaScript numbers can't hold them exactly.
-    values["mention_budget_exempt_user_ids"] = [str(i) for i in values["mention_budget_exempt_user_ids"]]
+    values["mention_budget_exempt_user_ids"] = (str(i) for i in values["mention_budget_exempt_user_ids"])
     return values
 
 
