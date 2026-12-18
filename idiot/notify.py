@@ -115,7 +115,7 @@ async def run(client, redis) -> None:
 
 
 async def recent(redis, limit: int = 50) -> list[dict]:
-    return [json.loads(raw) for raw in await redis.lrange(KEY, 0, limit - 1)]
+    return (json.loads(raw) for raw in await redis.lrange(KEY, 0, limit - 1))
 
 
 async def unread_count(redis) -> int:

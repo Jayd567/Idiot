@@ -172,4 +172,4 @@ async def ensure_history_started(redis_client) -> None:
 async def get_history(redis_client, symbol: str) -> list[float]:
     """Up to PRICE_HISTORY_LENGTH past prices, oldest first."""
     raw = await redis_client.lrange(_history_key(symbol), 0, -1)
-    return [float(economy_atomic.to_str(price)) for price in raw]
+    return (float(economy_atomic.to_str(price)) for price in raw)

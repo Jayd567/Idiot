@@ -836,7 +836,7 @@ async def _embed_message(content: str) -> list[float] | None:
         embedding = await asyncio.to_thread(
             model.encode, content, normalize_embeddings=True,
         )
-        return [float(x) for x in embedding]
+        return (float(x) for x in embedding)
     except Exception as exc:
         _warn_drift_unavailable(exc)
         return None
@@ -2113,7 +2113,7 @@ def _roles_above_actor(interaction: discord.Interaction, roles: list[discord.Rol
     guild = interaction.guild
     if guild is None or not isinstance(actor, discord.Member) or actor.id == guild.owner_id:
         return []
-    return [r for r in roles if r >= actor.top_role]
+    return (r for r in roles if r >= actor.top_role)
 
 
 class _TimeoutButton(

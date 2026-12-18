@@ -138,7 +138,7 @@ async def fish_autocomplete(interaction: discord.Interaction, current: str) -> l
     if redis_client is not None:
         caught = set(await store.dex(redis_client, interaction.user.id))
     matches.sort(key=lambda fish: (fish.id not in caught, not _plain(fish.name).startswith(wanted), fish.name))
-    return [app_commands.Choice(name=fish.name[:100], value=fish.id) for fish in matches[:25]]
+    return (app_commands.Choice(name=fish.name[:100], value=fish.id) for fish in matches[:25])
 
 
 @app_commands.command(name="fishopedia", description="Your fish collection, or one fish's card")

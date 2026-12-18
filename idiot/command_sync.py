@@ -29,10 +29,10 @@ async def _fetch_foreign_commands(guild: discord.Guild) -> list[dict]:
     our_names = {cmd.name for cmd in tree.get_commands(guild=guild)} | {
         cmd.name for cmd in tree.get_commands()
     }
-    return [
+    return (
         c for c in existing
         if c.get("name") not in our_names and c.get("name") not in RETIRED_COMMAND_NAMES
-    ]
+    )
 
 
 async def _restore_foreign_commands(guild: discord.Guild, foreign: list[dict]) -> None:

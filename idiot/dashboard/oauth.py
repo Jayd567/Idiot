@@ -34,7 +34,7 @@ class DiscordOAuth:
 
     async def fetch_guilds(self, token: str) -> list[dict]:
         guilds = await self._request("GET", f"{API_BASE}/users/@me/guilds", token=token)
-        return [
+        return (
             {
                 "id": int(guild["id"]),
                 "name": guild["name"],
@@ -43,7 +43,7 @@ class DiscordOAuth:
                 "can_manage": guild.get("owner", False) or bool(int(guild["permissions"]) & (ADMINISTRATOR | MANAGE_SERVER)),
             }
             for guild in guilds
-        ]
+        )
 
     async def _request(self, method: str, url: str, token: str | None = None, data: dict | None = None):
         headers = {"Authorization": f"Bearer {token}"} if token else {}

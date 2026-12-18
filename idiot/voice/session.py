@@ -413,11 +413,11 @@ class VoiceSession:
         Idiot. Best-effort: a stale/bad voice_client just means an empty
         list, which falls back to the generic start-of-sentence check."""
         try:
-            return [
+            return (
                 m.display_name
                 for m in self.voice_client.channel.members
                 if not m.bot and m.id != exclude_user_id
-            ]
+            )
         except Exception:
             log.exception("Failed to list other call participants")
             return []

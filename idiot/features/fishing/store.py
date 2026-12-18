@@ -183,7 +183,7 @@ async def dex(redis_client, user_id: int) -> dict[str, dict]:
 
 
 async def keepnet(redis_client, user_id: int) -> list[dict]:
-    return [json.loads(atomic.to_str(raw)) for raw in await redis_client.lrange(_keepnet_key(user_id), 0, -1)]
+    return (json.loads(atomic.to_str(raw)) for raw in await redis_client.lrange(_keepnet_key(user_id), 0, -1))
 
 
 async def cast(redis_client, user_id: int, guild_id: int, water: str, hemisphere: str, now: float,
@@ -428,7 +428,7 @@ async def take_news(redis_client, user_id: int) -> list[trophies.Trophy]:
     ids = [atomic.to_str(i) for i in await redis_client.lrange(key, 0, -1)]
     if ids:
         await redis_client.delete(key)
-    return [trophies.BY_ID[i] for i in ids if i in trophies.BY_ID]
+    return (trophies.BY_ID[i] for i in ids if i in trophies.BY_ID)
 
 
 async def _news_and_new(redis_client, user_id: int, now: float) -> list[trophies.Trophy]:
@@ -450,7 +450,7 @@ async def earned_ids(redis_client, user_id: int) -> set[str]:
 
 
 async def pins(redis_client, user_id: int) -> list[str]:
-    return [atomic.to_str(p) for p in await redis_client.lrange(_pins_key(user_id), 0, -1)]
+    return (atomic.to_str(p) for p in await redis_client.lrange(_pins_key(user_id), 0, -1))
 
 
 async def pin(redis_client, user_id: int, trophy_id: str) -> None:

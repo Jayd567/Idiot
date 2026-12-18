@@ -45,7 +45,7 @@ async def _live_symbol_autocomplete(interaction: discord.Interaction, current: s
         return []
     roster = await lifecycle.get_live_roster(redis_client)
     matches = [c for c in roster if current.lower() in c.symbol.lower()]
-    return [app_commands.Choice(name=c.name, value=c.symbol) for c in matches[:25]]
+    return (app_commands.Choice(name=c.name, value=c.symbol) for c in matches[:25])
 
 
 async def _queued_symbol_autocomplete(interaction: discord.Interaction, current: str):
@@ -54,7 +54,7 @@ async def _queued_symbol_autocomplete(interaction: discord.Interaction, current:
         return []
     queue = await lifecycle.get_queue(redis_client)
     matches = [c for c in queue if current.lower() in c.symbol.lower()]
-    return [app_commands.Choice(name=c.name, value=c.symbol) for c in matches[:25]]
+    return (app_commands.Choice(name=c.name, value=c.symbol) for c in matches[:25])
 
 
 class LaunchpadGroup(app_commands.Group):

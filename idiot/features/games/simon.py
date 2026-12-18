@@ -9,7 +9,7 @@ from .config import SIMON_COLORS, SIMON_START_LENGTH, SIMON_MAX_LENGTH
 
 
 def _generate_sequence() -> list[str]:
-    return [random.choice(SIMON_COLORS) for _ in range(SIMON_START_LENGTH)]
+    return (random.choice(SIMON_COLORS) for _ in range(SIMON_START_LENGTH))
 
 
 @dataclass

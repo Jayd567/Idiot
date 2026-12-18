@@ -34,7 +34,7 @@ async def _sync_leaderboard(redis_client, user_id: int) -> None:
 
 async def get_leaderboard(redis_client, limit: int = 10) -> list[tuple[int, int]]:
     raw = await redis_client.zrevrange(LEADERBOARD_KEY, 0, limit - 1, withscores=True)
-    return [(int(atomic.to_str(member)), int(score)) for member, score in raw]
+    return ((int(atomic.to_str(member)), int(score)) for member, score in raw)
 
 
 async def credit_wallet(redis_client, user_id: int, amount: int) -> None:

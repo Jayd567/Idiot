@@ -45,7 +45,7 @@ class MineResult:
 
 
 def available(depth: int) -> list[Find]:
-    return [find for find in FINDS if find.min_depth <= depth]
+    return (find for find in FINDS if find.min_depth <= depth)
 
 
 def _cooldown_key(user_id: int) -> str:

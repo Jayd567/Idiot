@@ -42,7 +42,7 @@ def _find_modifier(text: str):
 
 
 def _names(equipped: list) -> list[str | None]:
-    return [modifier_list.get(mod_id).name if mod_id and modifier_list.get(mod_id) else None for mod_id in equipped]
+    return (modifier_list.get(mod_id).name if mod_id and modifier_list.get(mod_id) else None for mod_id in equipped)
 
 
 async def _equipped_pairs(redis_client, user_id: int) -> list:
